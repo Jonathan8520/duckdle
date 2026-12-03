@@ -45,7 +45,7 @@
       <li><span class="n display">2</span><p>{t("about.rules_2")}</p></li>
       <li><span class="n display">3</span><p>{t("about.points_1")} {t("about.points_2")}</p></li>
     </ol>
-    <p class="muted">{t("about.points_3")}</p>
+    <p class="muted keys">{t("about.points_3")}</p>
   </section>
 
   <section class="block">
@@ -57,24 +57,26 @@
     </dl>
   </section>
 
-  <section class="block">
-    <h2 class="section-title">{t("about.source")}</h2>
-    <p><Rich key="about.source_text">{#snippet inducks()}<a href="https://inducks.org" target="_blank" rel="noopener">Inducks</a>{/snippet}</Rich></p>
-    {#if meta}<p class="muted">{t("about.updated", { date: formatDate(meta.generated, { day: "numeric", month: "long", year: "numeric" }) })}</p>{/if}
-  </section>
+  <div class="info">
+    <section class="block">
+      <h2 class="section-title">{t("about.source")}</h2>
+      <p><Rich key="about.source_text">{#snippet inducks()}<a href="https://inducks.org" target="_blank" rel="noopener">Inducks</a>{/snippet}</Rich></p>
+      {#if meta}<p class="muted">{t("about.updated", { date: formatDate(meta.generated, { day: "numeric", month: "long", year: "numeric" }) })}</p>{/if}
+    </section>
 
-  <section class="block">
-    <h2 class="section-title">{t("about.privacy")}</h2>
-    <p>{t("about.privacy_text")}</p>
-  </section>
+    <section class="block">
+      <h2 class="section-title">{t("about.privacy")}</h2>
+      <p>{t("about.privacy_text")}</p>
+    </section>
 
-  <section class="block">
-    <h2 class="section-title">{t("about.credits")}</h2>
-    <p><Rich key="about.credits_1">{#snippet licence()}<a href="https://inducks.org/inducks/COPYING" target="_blank" rel="noopener">{t("about.licence_link")}</a>{/snippet}</Rich></p>
-    <p><Rich key="about.credits_2">{#snippet dm()}<a href="https://github.com/bperel/DucksManager" target="_blank" rel="noopener">DucksManager</a>{/snippet}</Rich></p>
-    <p>{t("about.credits_3")}</p>
-    <p><a href="https://github.com/jonathan8520/duckdle" target="_blank" rel="noopener">{t("about.source_code", { author: "Jonathan8520" })}</a></p>
-  </section>
+    <section class="block credits">
+      <h2 class="section-title">{t("about.credits")}</h2>
+      <p><Rich key="about.credits_1">{#snippet licence()}<a href="https://inducks.org/inducks/COPYING" target="_blank" rel="noopener">{t("about.licence_link")}</a>{/snippet}</Rich></p>
+      <p><Rich key="about.credits_2">{#snippet dm()}<a href="https://github.com/bperel/DucksManager" target="_blank" rel="noopener">DucksManager</a>{/snippet}</Rich></p>
+      <p>{t("about.credits_3")}</p>
+      <p><a href="https://github.com/jonathan8520/duckdle" target="_blank" rel="noopener">{t("about.source_code", { author: "Jonathan8520" })}</a></p>
+    </section>
+  </div>
 </article>
 
 <style>
@@ -163,5 +165,83 @@
     margin-top: 2px;
     color: var(--ink-2);
     line-height: 1.4;
+  }
+  /* Grand écran : les étapes côte à côte, les modes en colonnes, les trois rubriques de fin
+     en regard. Les lignes restent courtes, c'est le nombre de colonnes qui grandit. */
+  @media (min-width: 760px) {
+    .page {
+      max-width: calc(var(--page-max) + 2 * var(--gutter));
+    }
+    .lede {
+      max-width: 56ch;
+    }
+    .block {
+      margin-top: 40px;
+    }
+    .steps {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 0;
+      border-top: var(--line) solid var(--ink);
+    }
+    .steps li {
+      flex-direction: column;
+      gap: 12px;
+      padding: 16px 20px 18px;
+      border-right: var(--line) solid var(--rule);
+      border-bottom: var(--line) solid var(--rule);
+    }
+    .steps li:first-child {
+      padding-left: 0;
+    }
+    .steps li:last-child {
+      padding-right: 0;
+      border-right: 0;
+    }
+    .steps p {
+      margin-top: 0;
+    }
+    .keys {
+      max-width: 75ch;
+    }
+    .defs {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 48px;
+    }
+    .info {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 36px 48px;
+      margin-top: 40px;
+    }
+    .info > .block {
+      margin-top: 0;
+    }
+    /* Sur deux colonnes, les crédits passent dessous sur toute la largeur : leurs
+       paragraphes se répartissent en deux colonnes, lues de haut en bas. */
+    .credits {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: repeat(3, auto);
+      grid-auto-flow: column;
+      align-content: start;
+      column-gap: 48px;
+      grid-column: 1 / -1;
+    }
+    .credits h2 {
+      grid-row: 1;
+      grid-column: 1 / -1;
+    }
+  }
+  @media (min-width: 1100px) {
+    .defs,
+    .info {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .credits {
+      display: block;
+      grid-column: auto;
+    }
   }
 </style>
