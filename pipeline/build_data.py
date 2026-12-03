@@ -1082,12 +1082,23 @@ def write_outputs(
                     "items": len(m.items),
                     "stories": m.stories,
                     "faces": m.artists[:4],
+                    "cover": mode_cover(m),
                 }
                 for m in modes.values()
             ],
         },
     )
     log.info("Fichiers écrits dans %s", out)
+
+
+def mode_cover(mode: Mode) -> str | None:
+    """Image de la vignette du mode : une planche d'un de ses dessinateurs les plus connus,
+    toujours la même tant qu'elle reste jouable."""
+    faces = set(mode.artists[:4])
+    pool = sorted((item for item in mode.items if item["artist"] in faces), key=lambda item: item["id"])
+    if not pool:
+        return None
+    return random.Random(f"cover/{mode.id}").choice(pool)["image"]
 
 
 def suspicious_drop(previous_meta: dict | None, modes: dict[str, Mode]) -> str | None:

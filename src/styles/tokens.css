@@ -1,0 +1,149 @@
+/* Duckdle : un magazine de BD imprimé, devenu appli.
+   Papier journal, encre noire et deux encres d'impression : le jaune bec de canard veut dire
+   « agir » (bouton principal, bonus de rapidité, onglet actif), le bleu marin veut dire
+   « juste ». Le rouge ne sert qu'à l'erreur. Pas d'ombre floue, pas de dégradé : le relief
+   vient des tons de papier et des filets d'encre. */
+
+/* Le zéro d'Atkinson Hyperlegible est barré ; celui-ci est rond, avec les mêmes chasses
+   (scripts/make_zero_font.py, licence OFL dans fonts/OFL.txt). Il ne couvre que « 0 ». */
+@font-face {
+  font-family: "Duckdle Zero";
+  src: url("./fonts/duckdle-zero.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+  unicode-range: U+0030;
+}
+
+:root {
+  --paper: #f4efe4;
+  --paper-2: #eae3d3;
+  --surface: #fbf8f1;
+  --ink: #16130e;
+  --ink-2: #4b453b;
+  --ink-3: #6b6457;
+  --rule: #d8cfbd;
+  --yellow: #ffc414;
+  --yellow-wash: #ffebb0;
+  --on-yellow: #16130e;
+  --blue: #1f4e8c;
+  --blue-wash: #dde6f2;
+  --on-blue: #ffffff;
+  --red: #b3372b;
+  --red-wash: #f4dcd6;
+  --on-red: #ffffff;
+  --key: rgba(22, 19, 14, 0.12);
+  --dot: rgba(31, 78, 140, 0.3);
+  --scrim: rgba(22, 19, 14, 0.42);
+  --halftone: rgba(22, 19, 14, 0.13);
+  color-scheme: light;
+
+  --f-display: "Big Shoulders Display Variable", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --f-text: "Duckdle Zero", "Atkinson Hyperlegible Next Variable", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --f-serif: "Newsreader Variable", Georgia, "Times New Roman", serif;
+
+  /* Deux familles d'angles : les cadres d'image presque droits, comme une case imprimée ;
+     les commandes arrondies. */
+  --r-frame: 4px;
+  --r-box: 6px;
+  --r-ctl: 12px;
+  --r-sheet: 22px;
+  --r-pill: 999px;
+  --line: 1.5px;
+  --frame: 2px;
+
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-io: cubic-bezier(0.6, 0, 0.3, 1);
+  --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
+  --ease-pop: cubic-bezier(0.34, 1.56, 0.64, 1);
+  --d-press: 120ms;
+  --d-state: 200ms;
+  --d-sheet: 340ms;
+  --d-page: 280ms;
+
+  --tabbar-h: 64px;
+  --header-h: 68px;
+  --page-max: 1180px;
+  --gutter: 16px;
+  --page-top: 8px;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
+@media (min-width: 600px) {
+  :root {
+    --gutter: 24px;
+    --page-top: 20px;
+  }
+}
+@media (min-width: 900px) {
+  :root {
+    --page-top: 40px;
+  }
+}
+@media (min-width: 1100px) {
+  :root {
+    --gutter: 32px;
+  }
+}
+
+/* Sombre : une salle d'impression la nuit. Le papier devient carbone chaud, l'encre devient
+   papier ; le jaune reste l'action, le bleu s'éclaircit pour rester lisible. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #171510;
+    --paper-2: #26221b;
+    --surface: #1f1c16;
+    --ink: #f2ecdf;
+    --ink-2: #c7bfae;
+    --ink-3: #9c9483;
+    --rule: #3a352c;
+    --yellow: #ffc93d;
+    --yellow-wash: #3e3316;
+    --on-yellow: #16130e;
+    --blue: #8db0e6;
+    --blue-wash: #1c2a3f;
+    --on-blue: #121a26;
+    --red: #f08a7c;
+    --red-wash: #3e1e19;
+    --on-red: #2a110d;
+    --key: rgba(0, 0, 0, 0.45);
+    --dot: rgba(141, 176, 230, 0.22);
+    --scrim: rgba(0, 0, 0, 0.6);
+    --halftone: rgba(0, 0, 0, 0.3);
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #171510;
+  --paper-2: #26221b;
+  --surface: #1f1c16;
+  --ink: #f2ecdf;
+  --ink-2: #c7bfae;
+  --ink-3: #9c9483;
+  --rule: #3a352c;
+  --yellow: #ffc93d;
+  --yellow-wash: #3e3316;
+  --on-yellow: #16130e;
+  --blue: #8db0e6;
+  --blue-wash: #1c2a3f;
+  --on-blue: #121a26;
+  --red: #f08a7c;
+  --red-wash: #3e1e19;
+  --on-red: #2a110d;
+  --key: rgba(0, 0, 0, 0.45);
+  --dot: rgba(141, 176, 230, 0.22);
+  --scrim: rgba(0, 0, 0, 0.6);
+  --halftone: rgba(0, 0, 0, 0.3);
+  color-scheme: dark;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --d-press: 0ms;
+    --d-state: 120ms;
+    --d-sheet: 160ms;
+    --d-page: 120ms;
+  }
+}

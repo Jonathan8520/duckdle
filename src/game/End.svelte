@@ -1,0 +1,500 @@
+<script lang="ts" module>
+  import type { Item } from "../lib/data.svelte";
+  import type { Mark } from "../lib/store";
+
+  // Une case de la partie, telle que la fin la raconte.
+  export interface Row {
+    item: Item;
+    guess: string | null;
+    correct: boolean;
+    timeout: boolean;
+    skipped: boolean;
+    // Points de la case (null : inconnus, défi joué sur une ancienne version).
+    points: number | null;
+    mark: Mark;
+  }
+</script>
+
+<script lang="ts">
+  // Fin de partie (ou défi du jour déjà joué) : le score, les cases une à une, et la suite.
+  import Share2 from "@lucide/svelte/icons/share-2";
+  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import Swords from "@lucide/svelte/icons/swords";
+  import Timer from "@lucide/svelte/icons/timer";
+  import CalendarDays from "@lucide/svelte/icons/calendar-days";
+  import Trophy from "@lucide/svelte/icons/trophy";
+  import Button from "../ui/Button.svelte";
+  import ComicImage from "../ui/ComicImage.svelte";
+  import Marks from "../ui/Marks.svelte";
+  import Histogram from "../ui/Histogram.svelte";
+  import type { GameSetup } from "../lib/setup";
+  import type { People } from "../lib/data.svelte";
+  import { storyTitle } from "../lib/data.svelte";
+  import { dailyStats, panelShare, type PanelStat, type DailyStats } from "../lib/online.svelte";
+  import { challengeLink, siteBase } from "../lib/challenge";
+  import { pageSlide } from "../lib/slides";
+  import { openGallery, shareOrCopy, toast, reducedMotion } from "../lib/ui.svelte";
+  import { secondsUntilMidnight } from "../lib/dates";
+  import { t, formatNumber, formatDate, quote } from "../lib/i18n.svelte";
+  import { href } from "../lib/router.svelte";
+
+  interface Props {
+    setup: Pick<GameSetup, "kind" | "modeId" | "day" | "number" | "target" | "zen" | "artists" | "rounds">;
+    people: People;
+    // Nom du mode, dans la langue du moment.
+    mode: string;
+    score: number;
+    rows: Row[];
+    total: number;
+    // Défi du jour déjà joué (on y revient) ; partial : interrompu.
+    already?: boolean;
+    partial?: boolean;
+    // Meilleur score précédent dans ce mode (0 : première partie).
+    best?: number;
+    // La partie a été envoyée (les statistiques du jour l'incluent ensuite).
+    sent?: Promise<unknown> | null;
+    crowd?: Promise<Map<string, PanelStat>> | null;
+  }
+  let { setup, people, mode, score, rows, total, already = false, partial = false, best = 0, sent = null, crowd = null }: Props = $props();
+
+  const correct = $derived(rows.filter((r) => r.correct).length);
+  const daily = $derived(setup.kind === "daily" || setup.kind === "archive");
+  const record = $derived(setup.kind === "mode" && !setup.zen && !already && best > 0 && score > best);
+
+  const kicker = $derived.by(() => {
+    if (setup.zen) return t("end.kicker.practice", { mode });
+    if (setup.kind === "daily") return t("end.kicker.daily", { n: setup.number ?? "", mode });
+    if (setup.kind === "archive") return t("end.kicker.archive", { n: setup.number ?? "", date: formatDate(setup.day || "", { day: "numeric", month: "long" }), mode });
+    if (setup.kind === "challenge") return t("end.kicker.challenge", { mode });
+    return mode;
+  });
+
+  const verdict = $derived.by(() => {
+    if (already) return partial ? t("daily.interrupted_long") : t("daily.already");
+    if (correct === total) return t("end.verdict.perfect");
+    if (correct >= total - 2) return t("end.verdict.great");
+    if (correct >= total / 2) return t("end.verdict.good");
+    if (correct >= 2) return t("end.verdict.ok");
+    return t("end.verdict.hard");
+  });
+
+  const challengeNote = $derived.by(() => {
+    if (setup.kind !== "challenge" || setup.target === undefined) return "";
+    const diff = score - setup.target;
+    const target = t("common.points", { n: setup.target });
+    if (diff > 0) return t("end.challenge.won", { diff: t("common.points", { n: diff }), target });
+    if (diff === 0) return t("end.challenge.tie", { target });
+    return t("end.challenge.lost", { target, diff: t("common.points", { n: -diff }) });
+  });
+
+  // Le score monte jusqu'à sa valeur.
+  let shown = $state(0);
+  $effect(() => {
+    const target = setup.zen ? correct : score;
+    if (already || reducedMotion() || target === 0) {
+      shown = target;
+      return;
+    }
+    const start = performance.now();
+    const duration = setup.zen ? 500 : 1100;
+    let frame = requestAnimationFrame(function step(now) {
+      const p = Math.min(1, (now - start) / duration);
+      shown = Math.round(target * (1 - Math.pow(1 - p, 3)));
+      if (p < 1) frame = requestAnimationFrame(step);
+    });
+    return () => cancelAnimationFrame(frame);
+  });
+
+  // Prochain défi : compte à rebours (défi du jour déjà joué).
+  let left = $state(secondsUntilMidnight());
+  $effect(() => {
+    if (!already) return;
+    const timer = setInterval(() => (left = secondsUntilMidnight()), 15_000);
+    return () => clearInterval(timer);
+  });
+  const countdown = $derived(t("common.time_hm", { h: Math.floor(left / 3600), m: String(Math.floor((left % 3600) / 60)).padStart(2, "0") }));
+
+  // Part des joueurs qui ont trouvé chaque case, et résultats du jour.
+  let shares = $state.raw<Map<string, number>>(new Map());
+  let stats = $state.raw<DailyStats | null>(null);
+  $effect(() => {
+    let alive = true;
+    Promise.resolve(crowd).then((map) => {
+      if (!alive || !map) return;
+      const next = new Map<string, number>();
+      for (const row of rows) {
+        const value = row.skipped ? null : panelShare(map.get(row.item.id));
+        if (value !== null) next.set(row.item.id, value);
+      }
+      shares = next;
+    });
+    if (daily && setup.day && !partial) {
+      Promise.resolve(sent)
+        .then(() => dailyStats(setup.day!, score))
+        .then((value) => {
+          if (alive && value?.players) stats = value;
+        });
+    }
+    return () => {
+      alive = false;
+    };
+  });
+
+  function answerLine(row: Row): string {
+    if (row.skipped) return t("end.skipped");
+    if (row.correct) return "";
+    if (row.timeout) return t("end.timeout");
+    const name = row.guess ? people[row.guess]?.name || row.guess : null;
+    return name ? t("end.answered", { name }) : t("game.wrong");
+  }
+
+  function open(index: number): void {
+    const slides = rows.map((row) => {
+      const note = row.correct ? (row.points ? `${t("game.right")}, +${formatNumber(row.points)}` : t("game.right")) : answerLine(row);
+      return pageSlide(row.item, people, { note, tone: row.correct ? "good" : "bad" });
+    });
+    openGallery(slides, index);
+  }
+
+  async function report(outcome: "shared" | "copied" | "failed"): Promise<void> {
+    if (outcome === "copied") toast(t("common.copied"), { tone: "good" });
+    else if (outcome === "failed") toast(t("common.share_failed"), { tone: "bad" });
+  }
+
+  function shareDaily(): void {
+    const head = setup.number ? t("share.daily_head", { n: setup.number }) : "Duckdle";
+    const marks = rows.map((r) => (r.correct ? "■" : "□")).join("");
+    const text = `${head}\n${t("share.line", { mode, points: t("common.points", { n: score }) })}\n${marks}`;
+    shareOrCopy(text, `${siteBase()}#/jour`).then(report);
+  }
+
+  function challengeFriend(): void {
+    const text = t("share.challenge", { points: t("common.points", { n: score }), mode });
+    shareOrCopy(text, challengeLink({ modeId: setup.modeId, artists: setup.artists, rounds: setup.rounds, day: setup.day }, score)).then(report);
+  }
+
+  const replayHref = $derived(
+    setup.kind === "mode" ? href(setup.zen ? "practice" : "play", setup.modeId) : setup.kind === "archive" && setup.day ? href("daily", setup.day) : null,
+  );
+</script>
+
+<article class="end">
+  <header class="head">
+    <p class="kicker">{kicker}</p>
+    <p class="score display num" aria-label={setup.zen ? t("end.count", { correct, total }) : t("common.points", { n: score })}>
+      {#if setup.zen}
+        {shown}<small>/{total}</small>
+      {:else}
+        {formatNumber(shown)}<small>{t("common.pts")}</small>
+      {/if}
+    </p>
+    <div class="marks"><Marks marks={rows.map((r) => (r.skipped ? "skip" : r.mark))} {total} size="lg" stamp={!already} /></div>
+    <p class="verdict">
+      {#if !setup.zen && !already}<strong>{t("end.count", { correct, total })}</strong>{/if}
+      {verdict}
+    </p>
+    {#if record}
+      <p class="record"><Trophy size={16} strokeWidth={2.4} aria-hidden="true" />{t("end.record")}</p>
+    {:else if setup.kind === "mode" && !setup.zen && best > 0}
+      <p class="best">{t("home.record", { n: formatNumber(Math.max(best, score)) })}</p>
+    {/if}
+    {#if challengeNote}<p class="challenge">{challengeNote}</p>{/if}
+    {#if already}
+      <p class="next-daily"><Timer size={16} strokeWidth={2.4} aria-hidden="true" />{t("daily.next", { time: countdown })}</p>
+    {/if}
+  </header>
+
+  <div class="actions">
+    {#if daily}
+      <Button variant="primary" size="lg" icon={Share2} onclick={shareDaily}>{t("end.share")}</Button>
+      {#if replayHref}
+        <Button variant="outline" size="lg" icon={RotateCcw} href={replayHref}>{t("end.replay")}</Button>
+      {:else}
+        <Button variant="outline" size="lg" icon={CalendarDays} href={href("archive")}>{t("home.archives.title")}</Button>
+      {/if}
+    {:else if setup.zen}
+      <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
+      <Button variant="outline" size="lg" icon={Timer} href={href("play", setup.modeId)}>{t("end.play_for_real")}</Button>
+    {:else if setup.kind === "challenge"}
+      <Button variant="primary" size="lg" icon={Swords} onclick={challengeFriend}>{t("end.challenge_back")}</Button>
+      <Button variant="outline" size="lg" href="#/">{t("common.home")}</Button>
+    {:else}
+      <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
+      <Button variant="outline" size="lg" icon={Swords} onclick={challengeFriend}>{t("end.challenge_friend")}</Button>
+    {/if}
+  </div>
+
+  {#if stats}
+    <section class="crowd" aria-labelledby="crowd-title">
+      <h2 id="crowd-title" class="section-title">{t("end.crowd.title")}</h2>
+      <p class="crowd-line">
+        {#if setup.kind === "daily" && stats.players === 1}
+          {t("end.crowd.first")}
+        {:else}
+          {t(setup.kind === "archive" ? "end.crowd.better_archive" : "end.crowd.better", { percent: t("stats.percent", { n: Math.round(stats.better_than ?? 0) }) })}
+        {/if}
+      </p>
+      <p class="crowd-sub">{t("end.crowd.summary", { n: stats.players, average: t("common.points", { n: Math.round(stats.average) }) })}</p>
+      <div class="chart"><Histogram values={stats.correct} mine={correct} caption={t("end.crowd.chart")} /></div>
+    </section>
+  {/if}
+
+  {#if rows.length}
+    <section class="recap" aria-labelledby="recap-title">
+      <h2 id="recap-title" class="section-title">{t("end.recap")}</h2>
+      <ol class="list">
+        {#each rows as row, i (row.item.id + i)}
+          {@const answer = answerLine(row)}
+          {@const share = shares.get(row.item.id)}
+          <li class="row" class:good={row.correct} style:--i={i}>
+            <button type="button" class="open" onclick={() => open(i)} aria-label={t("atelier.view_page", { title: quote(storyTitle(row.item) || t("common.untitled")) })}>
+              <span class="thumb"><ComicImage image={row.item.image} position="50% 62%" zoom={1.8} /></span>
+              <span class="index num">{i + 1}</span>
+            </button>
+            <div class="about">
+              <p class="who">{people[row.item.artist]?.name || row.item.artist}</p>
+              <p class="story serif">{storyTitle(row.item) || t("common.untitled")}{#if row.item.year}<span class="year">, {row.item.year}</span>{/if}</p>
+              {#if answer}<p class="answer">{answer}</p>{/if}
+              {#if share !== undefined}<p class="share">{t("end.crowd.panel", { percent: t("stats.percent", { n: share }) })}</p>{/if}
+            </div>
+            <span class="points num" class:zero={!row.correct}>
+              {row.correct ? (row.points ? `+${formatNumber(row.points)}` : t("game.right")) : "0"}
+            </span>
+          </li>
+        {/each}
+      </ol>
+    </section>
+  {/if}
+</article>
+
+<style>
+  .end {
+    width: 100%;
+    max-width: 720px;
+    margin: 0 auto;
+    padding: 20px var(--gutter) 0;
+  }
+  .head {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    padding: 18px 0 8px;
+  }
+  .kicker {
+    color: var(--ink-2);
+    font-weight: 800;
+    font-size: 15px;
+  }
+  .score {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    margin-top: 4px;
+    font-size: clamp(84px, 24vw, 132px);
+    line-height: 0.85;
+    letter-spacing: -0.01em;
+  }
+  .score small {
+    font-size: 0.26em;
+    letter-spacing: 0.02em;
+  }
+  .marks {
+    margin-top: 18px;
+  }
+  .verdict {
+    max-width: 34ch;
+    margin-top: 16px;
+    color: var(--ink-2);
+    font-size: 17px;
+    line-height: 1.35;
+  }
+  .verdict strong {
+    color: var(--ink);
+    font-weight: 800;
+  }
+  .record,
+  .best,
+  .challenge,
+  .next-daily {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 12px;
+    font-weight: 800;
+    font-size: 15px;
+  }
+  .record {
+    padding: 6px 12px;
+    border: var(--line) solid var(--ink);
+    border-radius: var(--r-pill);
+    background: var(--yellow);
+    color: var(--on-yellow);
+    animation: mark-in 360ms 1100ms var(--ease-pop) both;
+  }
+  .best {
+    color: var(--ink-3);
+  }
+  .challenge {
+    max-width: 36ch;
+    color: var(--ink);
+  }
+  .actions {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 10px;
+    margin: 20px auto 0;
+    max-width: 480px;
+  }
+  @media (min-width: 480px) {
+    .actions {
+      grid-template-columns: 1fr 1fr;
+    }
+  }
+  .section-title {
+    font-family: var(--f-display);
+    font-size: 28px;
+    font-weight: 800;
+    line-height: 1;
+    text-transform: uppercase;
+    letter-spacing: 0.01em;
+  }
+  .crowd {
+    margin-top: 40px;
+    padding: 18px;
+    border: var(--frame) solid var(--ink);
+    border-radius: var(--r-box);
+    background: var(--surface);
+    animation: fade-up var(--d-page) var(--ease-out) both;
+  }
+  .crowd-line {
+    margin-top: 10px;
+    font-weight: 800;
+    font-size: 17px;
+  }
+  .crowd-sub {
+    margin-top: 2px;
+    color: var(--ink-2);
+  }
+  .chart {
+    margin-top: 16px;
+  }
+  .recap {
+    margin-top: 40px;
+  }
+  .list {
+    margin-top: 12px;
+    border-top: var(--frame) solid var(--ink);
+  }
+  .row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: 14px;
+    padding: 12px 0;
+    border-bottom: var(--line) solid var(--rule);
+    animation: fade-up 320ms calc(var(--i) * 40ms) var(--ease-out) both;
+  }
+  .open {
+    position: relative;
+    display: block;
+    border-radius: var(--r-frame);
+  }
+  .thumb {
+    display: block;
+    width: 68px;
+    height: 68px;
+    border: var(--frame) solid var(--ink);
+    border-radius: var(--r-frame);
+    overflow: hidden;
+    background: var(--paper-2);
+    transition: transform var(--d-press) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .open:hover .thumb {
+      transform: scale(1.04);
+    }
+  }
+  .index {
+    position: absolute;
+    left: -6px;
+    top: -6px;
+    display: grid;
+    place-items: center;
+    min-width: 24px;
+    height: 24px;
+    padding: 0 5px;
+    border: var(--line) solid var(--ink);
+    border-radius: var(--r-pill);
+    background: var(--surface);
+    font-family: var(--f-display);
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .good .index {
+    background: var(--blue);
+    border-color: var(--blue);
+    color: var(--on-blue);
+  }
+  .about {
+    min-width: 0;
+  }
+  .who {
+    font-weight: 800;
+    font-size: 16px;
+    line-height: 1.2;
+  }
+  .story {
+    margin-top: 1px;
+    font-size: 16px;
+    line-height: 1.25;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .year {
+    font-family: var(--f-text);
+    font-style: normal;
+    color: var(--ink-3);
+    font-size: 14px;
+  }
+  .answer {
+    margin-top: 2px;
+    color: var(--red);
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .share {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: 13px;
+  }
+  .points {
+    font-family: var(--f-display);
+    font-size: 24px;
+    font-weight: 800;
+    color: var(--blue);
+  }
+  .points.zero {
+    color: var(--ink-3);
+  }
+  @keyframes mark-in {
+    from {
+      transform: scale(0.3);
+      opacity: 0;
+    }
+  }
+  @keyframes fade-up {
+    from {
+      opacity: 0;
+      transform: translateY(8px);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .row,
+    .record,
+    .crowd {
+      animation: none;
+    }
+  }
+</style>

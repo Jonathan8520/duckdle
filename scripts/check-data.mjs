@@ -1,16 +1,14 @@
-// Vérifications rapides avant déploiement : fichiers présents, JSON valides,
-// cohérence entre les modes, les dessinateurs et les défis du jour.
-import { existsSync, readFileSync, readdirSync } from "node:fs";
-import { join } from "node:path";
+// Vérifications rapides avant déploiement : JSON valides, cohérence entre les modes, les
+// dessinateurs et les défis du jour, traductions complètes et clés utilisées présentes.
+import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
+import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const site = fileURLToPath(new URL("../site/", import.meta.url));
+const root = fileURLToPath(new URL("../", import.meta.url));
+const site = join(root, "public");
 const problems = [];
 const read = (path) => JSON.parse(readFileSync(join(site, path), "utf8"));
-
-for (const file of ["index.html", "css/style.css", "js/app.js"]) {
-  if (!existsSync(join(site, file))) problems.push(`Fichier manquant : ${file}`);
-}
+const readSrc = (path) => JSON.parse(readFileSync(join(root, "src", path), "utf8"));
 
 if (!existsSync(join(site, "data/meta.json"))) {
   console.log("Pas encore de données : le site affichera un message d'attente.");
@@ -63,15 +61,15 @@ const placeholders = (message) => {
   const texts = typeof message === "object" ? Object.values(message) : [message];
   return new Set(texts.flatMap((text) => [...String(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1])));
 };
-const langs = [...readFileSync(join(site, "js/i18n.js"), "utf8").matchAll(/code: "([a-z]+)"/g)].map((m) => m[1]);
-const fr = read("i18n/fr.json");
+const langs = [...readFileSync(join(root, "src/lib/i18n.svelte.ts"), "utf8").matchAll(/code: "([a-z]+)"/g)].map((m) => m[1]);
+const fr = readSrc("i18n/fr.json");
 for (const code of langs) {
   const path = `i18n/${code}.json`;
-  if (!existsSync(join(site, path))) {
+  if (!existsSync(join(root, "src", path))) {
     problems.push(`Traduction manquante : ${path}`);
     continue;
   }
-  const dict = read(path);
+  const dict = readSrc(path);
   for (const key of Object.keys(fr)) {
     if (!(key in dict)) problems.push(`${code} : clé absente ${key}`);
     else {
@@ -86,14 +84,19 @@ for (const code of langs) {
   }
   for (const key of Object.keys(dict)) if (!(key in fr)) problems.push(`${code} : clé en trop ${key}`);
 }
-const sources = ["index.html", ...readdirSync(join(site, "js")).filter((n) => n.endsWith(".js")).map((n) => `js/${n}`)];
-for (const file of sources) {
-  const text = readFileSync(join(site, file), "utf8");
+const walk = (dir) =>
+  readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : /\.(svelte|ts)$/.test(name) ? [path] : [];
+  });
+for (const file of walk(join(root, "src"))) {
+  const text = readFileSync(file, "utf8");
+  // t("clé"), parts("clé"), <Rich key="clé"> : les clés écrites en entier dans le code.
   const used = [
-    ...text.matchAll(/\bt[n]?\("([a-z_.]+)"/g),
-    ...text.matchAll(/data-i18n(?:-label)?="([a-z_.]+)"/g),
+    ...text.matchAll(/(?<![.\w])(?:t|parts|has)\("([a-z0-9_.-]+)"/g),
+    ...text.matchAll(/\bkey="([a-z0-9_.-]+)"/g),
   ].map((m) => m[1]);
-  for (const key of used) if (!(key in fr)) problems.push(`${file} : clé ${key} absente de fr.json`);
+  for (const key of used) if (!(key in fr)) problems.push(`${relative(root, file)} : clé ${key} absente de fr.json`);
 }
 console.log(`Traductions : ${langs.length} langues, ${Object.keys(fr).length} clés`);
 
@@ -101,4 +104,4 @@ if (problems.length) {
   console.error(problems.slice(0, 40).join("\n"));
   process.exit(1);
 }
-console.log("Site prêt.");
+console.log("Données et traductions prêtes.");

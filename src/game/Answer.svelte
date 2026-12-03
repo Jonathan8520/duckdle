@@ -1,0 +1,230 @@
+<script lang="ts">
+  // Après la réponse : le verdict, les points, l'histoire, et la case suivante.
+  import Check from "@lucide/svelte/icons/check";
+  import X from "@lucide/svelte/icons/x";
+  import Clock from "@lucide/svelte/icons/clock";
+  import ArrowRight from "@lucide/svelte/icons/arrow-right";
+  import ExternalLink from "@lucide/svelte/icons/external-link";
+  import Maximize from "@lucide/svelte/icons/maximize-2";
+  import Button from "../ui/Button.svelte";
+  import Rich from "../ui/Rich.svelte";
+  import type { Result } from "../lib/engine.svelte";
+  import { storyTitle, storyUrl, lifeSpan, type People } from "../lib/data.svelte";
+  import { t, formatNumber, countryName } from "../lib/i18n.svelte";
+
+  interface Props {
+    result: Result;
+    people: People;
+    last: boolean;
+    zen: boolean;
+    share: number | null;
+    onnext: () => void;
+    onexpand: () => void;
+  }
+  let { result, people, last, zen, share, onnext, onexpand }: Props = $props();
+
+  const tone = $derived(result.correct ? "good" : result.timeout ? "late" : "bad");
+  const title = $derived(storyTitle(result.item) || t("common.untitled"));
+  const meta = $derived([result.item.year, result.item.issue].filter(Boolean).join(" · "));
+  const artist = $derived(people[result.answer]);
+  // Pays, et années de vie pour les dessinateurs disparus (« né en » se dirait mal dans toutes les langues).
+  const about = $derived([countryName(artist?.country), artist?.died ? lifeSpan(artist) : ""].filter(Boolean).join(" · "));
+  let next: HTMLElement | undefined = $state();
+
+  // Le bouton suivant prend le focus : Entrée ou Espace enchaînent.
+  $effect(() => {
+    next?.querySelector("button")?.focus({ preventScroll: true });
+  });
+</script>
+
+<section class="answer {tone}" aria-live="polite">
+  <div class="verdict">
+    <span class="badge" aria-hidden="true">
+      {#if result.correct}<Check size={24} strokeWidth={3} />{:else if result.timeout}<Clock size={22} strokeWidth={2.6} />{:else}<X size={24} strokeWidth={3} />{/if}
+    </span>
+    <div class="what">
+      <h2 class="display">{result.correct ? t("game.right") : result.timeout ? t("game.timeout") : t("game.wrong")}</h2>
+      <p>
+        {#if result.correct}
+          <Rich key="game.it_is">{#snippet name()}<strong>{people[result.answer]?.name || result.answer}</strong>{/snippet}</Rich>
+        {:else}
+          <Rich key="game.it_was">{#snippet name()}<strong>{people[result.answer]?.name || result.answer}</strong>{/snippet}</Rich>
+        {/if}
+      </p>
+      {#if about}<p class="about-artist">{about}</p>{/if}
+    </div>
+    {#if !zen}
+      <div class="points num">
+        <span class="total display">{result.correct ? `+${formatNumber(result.base + result.bonus)}` : "0"}</span>
+        {#if result.correct && result.bonus > 0}
+          <span class="speed">{t("game.speed_part", { n: result.bonus })}</span>
+        {/if}
+      </div>
+    {/if}
+  </div>
+
+  <div class="story">
+    <div class="about">
+      <p class="title serif">{title}</p>
+      <p class="meta">{meta}</p>
+    </div>
+    <button class="link" type="button" onclick={onexpand} aria-label={t("game.frame_full")} title={t("game.frame_full")}>
+      <Maximize size={18} strokeWidth={2.4} aria-hidden="true" />
+    </button>
+    <a class="link" href={storyUrl(result.item.story)} target="_blank" rel="noopener" aria-label={t("common.see_story")} title={t("common.see_story")}>
+      <ExternalLink size={18} strokeWidth={2.4} aria-hidden="true" />
+    </a>
+  </div>
+  {#if share !== null}
+    <p class="crowd">{t("game.crowd", { percent: t("stats.percent", { n: share }) })}</p>
+  {/if}
+
+  <div class="next" bind:this={next}>
+    <Button variant="primary" size="lg" block iconAfter={ArrowRight} onclick={onnext}>
+      {last ? t("game.see_score") : t("game.next")}
+    </Button>
+  </div>
+</section>
+
+<style>
+  .answer {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+    flex: 1 1 auto;
+    padding: 14px 14px 12px;
+    border: var(--frame) solid var(--ink);
+    border-radius: var(--r-box);
+    background: var(--surface);
+    animation: rise var(--d-sheet) var(--ease-sheet) both;
+  }
+  .verdict {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+  }
+  .badge {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 44px;
+    height: 44px;
+    border-radius: 50%;
+    animation: pop 380ms 80ms var(--ease-pop) both;
+  }
+  .good .badge {
+    background: var(--blue);
+    color: var(--on-blue);
+  }
+  .bad .badge {
+    background: var(--red);
+    color: var(--on-red);
+  }
+  .late .badge {
+    background: var(--ink);
+    color: var(--paper);
+  }
+  .what {
+    flex: 1;
+    min-width: 0;
+  }
+  h2 {
+    font-size: 34px;
+    line-height: 0.95;
+  }
+  .what p {
+    margin-top: 3px;
+    color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.25;
+  }
+  .what strong {
+    color: var(--ink);
+    font-weight: 800;
+  }
+  .what .about-artist {
+    margin-top: 1px;
+    color: var(--ink-3);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .points {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    flex: none;
+  }
+  .total {
+    font-size: 36px;
+    line-height: 0.95;
+  }
+  .good .total {
+    color: var(--blue);
+  }
+  .speed {
+    margin-top: 3px;
+    color: var(--ink-2);
+    font-size: 13px;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .story {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: var(--line) solid var(--rule);
+  }
+  .about {
+    flex: 1;
+    min-width: 0;
+  }
+  .title {
+    font-size: 19px;
+    line-height: 1.15;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .meta {
+    margin-top: 2px;
+    color: var(--ink-3);
+    font-size: 13px;
+    font-weight: 700;
+  }
+  .link {
+    display: grid;
+    place-items: center;
+    flex: none;
+    width: 40px;
+    height: 40px;
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    color: var(--ink);
+    transition: background-color var(--d-state) var(--ease-out);
+  }
+  @media (hover: hover) {
+    .link:hover {
+      background: var(--paper-2);
+    }
+  }
+  .crowd {
+    color: var(--ink-2);
+    font-size: 14px;
+  }
+  .next {
+    margin-top: auto;
+  }
+  @keyframes rise {
+    from {
+      opacity: 0;
+      transform: translateY(16px);
+    }
+  }
+  @keyframes pop {
+    from {
+      transform: scale(0.4);
+      opacity: 0;
+    }
+  }
+</style>

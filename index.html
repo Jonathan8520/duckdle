@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>Duckdle : qui a dessiné cette case ?</title>
+  <meta name="description" content="Une case de BD Disney, neuf dessinateurs, quinze secondes. Reconnais le trait de Barks, Rosa, Scarpa, Cavazzano et des autres.">
+  <meta name="theme-color" content="#f4efe4" media="(prefers-color-scheme: light)">
+  <meta name="theme-color" content="#171510" media="(prefers-color-scheme: dark)">
+  <meta name="color-scheme" content="light dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="default">
+  <meta name="apple-mobile-web-app-title" content="Duckdle">
+  <link rel="icon" href="icons/favicon.svg" type="image/svg+xml">
+  <link rel="icon" href="icons/favicon-32.png" sizes="32x32" type="image/png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="manifest" href="manifest.webmanifest">
+  <meta property="og:title" content="Duckdle">
+  <meta property="og:description" content="One Disney comics panel, nine artists, fifteen seconds. Who drew it? Daily challenge in 11 languages.">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://jonathan8520.github.io/duckdle/icons/og.png">
+  <meta name="twitter:card" content="summary_large_image">
+  <link rel="preconnect" href="https://inducks.org">
+  <link rel="preconnect" href="https://jzzpyknxuueiynyugiox.supabase.co" crossorigin>
+  <script>
+    // Thème choisi avant le premier affichage : pas d'éclair clair en mode sombre.
+    try {
+      var theme = localStorage.getItem("duckdle:theme");
+      if (theme === "light" || theme === "dark") document.documentElement.dataset.theme = theme;
+    } catch (e) {}
+  </script>
+  <script type="module" src="/src/main.ts"></script>
+</head>
+<body>
+  <div id="app"></div>
+  <noscript><p style="font:16px/1.5 system-ui;padding:24px">Duckdle a besoin de JavaScript pour fonctionner.</p></noscript>
+</body>
+</html>

@@ -211,6 +211,10 @@ class PipelineTest(unittest.TestCase):
         self.assertTrue(all(not row[1].endswith(("-6", "-7")) for row in fr["items"]))
         self.assertEqual(len(fr["items"]), 121)
         self.assertNotIn("debutant", {m["id"] for m in self.read("meta.json")["modes"]})
+        # Chaque mode a une vignette tirée de ses propres cases.
+        for m in self.read("meta.json")["modes"]:
+            images = {row[3] for row in self.read(f"mode-{m['id']}.json")["items"]}
+            self.assertIn(m["cover"], images)
         # Les Français entrent dès quatre cases ici, mais pas dans « Tous » (six cases minimum).
         francais = self.read("mode-francais.json")
         # Le dessinateur sans nationalité mais aux histoires françaises (codes « F ») est inclus.

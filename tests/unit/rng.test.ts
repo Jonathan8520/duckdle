@@ -39,7 +39,7 @@ describe("dates", () => {
     expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(daysBetween("2026-10-09", "2026-12-03")).toBe(55);
     expect(dayKey(parseDay("2026-06-15"))).toBe("2026-06-15");
-    const s = secondsUntilMidnight(new Date("2026-12-03T23:59:30Z"));
+    const s = secondsUntilMidnight(new Date(2026, 11, 3, 23, 59, 30));
     expect(s).toBe(30);
   });
 });
