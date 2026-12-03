@@ -87,6 +87,13 @@
     --gutter: 32px;
   }
 }
+/* Très grands écrans : la page s'élargit encore, sans étirer les lignes de texte. */
+@media (min-width: 1760px) {
+  :root {
+    --page-max: 1440px;
+    --gutter: 40px;
+  }
+}
 
 /* Sombre : une salle d'impression la nuit. Le papier devient carbone chaud, l'encre devient
    papier ; le jaune reste l'action, le bleu s'éclaircit pour rester lisible. */
