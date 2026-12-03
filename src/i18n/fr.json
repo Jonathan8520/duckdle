@@ -216,7 +216,7 @@
   "about.credits_3": "Les personnages et histoires Disney sont © Disney. Ce site est un projet de fan, sans lien avec Disney.",
   "about.source_code": "Code source sur GitHub, par {author}",
   "atelier.title": "L'atelier",
-  "atelier.lede": "Ouvre un dessinateur pour voir quelques-unes de ses planches. Touche une planche pour l'afficher en entier.",
+  "atelier.lede": "Quelques planches de chaque dessinateur, pour apprendre son trait. Touche une planche pour la voir en entier.",
   "atelier.tabs": "Choisir un groupe de dessinateurs",
   "atelier.stories": {
     "one": "{n} histoire",
@@ -385,5 +385,6 @@
   "account.pitch_short": "Crée un compte pour garder ta progression sur tous tes appareils.",
   "settings.title": "Réglages",
   "settings.theme": "Apparence",
-  "settings.source": "Code source"
+  "settings.source": "Code source",
+  "common.clear": "Effacer"
 }

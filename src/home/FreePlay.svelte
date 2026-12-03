@@ -2,19 +2,17 @@
   // Partie libre : le dernier mode choisi, à relancer d'un geste ; le nom ouvre la liste.
   import Play from "@lucide/svelte/icons/play";
   import ChevronDown from "@lucide/svelte/icons/chevron-down";
-  import Check from "@lucide/svelte/icons/check";
   import ComicImage from "../ui/ComicImage.svelte";
-  import Sheet from "../ui/Sheet.svelte";
+  import ModePicker from "../ui/ModePicker.svelte";
   import type { ModeInfo } from "../lib/data.svelte";
-  import type { ModeGroups } from "../lib/modes";
-  import { modeTitle } from "../lib/modes";
+  import { modeTitle, type Shelf } from "../lib/modes";
   import { href } from "../lib/router.svelte";
   import { saveMode } from "../lib/prefs";
   import { t } from "../lib/i18n.svelte";
 
   interface Props {
     mode: ModeInfo;
-    groups: { key: string; label: string; modes: ModeInfo[] }[];
+    groups: Shelf[];
     onpick: (mode: ModeInfo) => void;
   }
   let { mode, groups, onpick }: Props = $props();
@@ -23,7 +21,6 @@
   function pick(next: ModeInfo): void {
     saveMode(next.id);
     onpick(next);
-    picking = false;
   }
 </script>
 
@@ -41,28 +38,7 @@
   </a>
 </section>
 
-<Sheet bind:open={picking} title={t("free.pick")}>
-  {#each groups as group (group.key)}
-    {#if group.modes.length}
-      <h3 class="group">{group.label}</h3>
-      <ul class="list">
-        {#each group.modes as item (item.id)}
-          {@const on = item.id === mode.id}
-          <li>
-            <button class="row" class:on type="button" onclick={() => pick(item)} aria-pressed={on}>
-              <span class="mini" aria-hidden="true">{#if item.cover}<ComicImage image={item.cover} position="50% 58%" zoom={1.5} />{/if}</span>
-              <span class="label">
-                <span class="row-name">{modeTitle(item)}</span>
-                <span class="row-count">{t("common.artists", { n: item.artists })}</span>
-              </span>
-              {#if on}<Check size={20} strokeWidth={2.8} aria-hidden="true" />{/if}
-            </button>
-          </li>
-        {/each}
-      </ul>
-    {/if}
-  {/each}
-</Sheet>
+<ModePicker bind:open={picking} title={t("free.pick")} shelves={groups} current={mode.id} onpick={pick} />
 
 <style>
   .free {
@@ -126,61 +102,5 @@
   }
   .go:active {
     transform: translateY(1px);
-  }
-  .group {
-    margin: 18px 0 6px;
-    color: var(--ink-3);
-    font-size: 13px;
-    font-weight: 800;
-    letter-spacing: 0.06em;
-    text-transform: uppercase;
-  }
-  .group:first-child {
-    margin-top: 0;
-  }
-  .list {
-    display: flex;
-    flex-direction: column;
-  }
-  .row {
-    display: flex;
-    align-items: center;
-    gap: 12px;
-    width: 100%;
-    padding: 8px;
-    border-radius: var(--r-ctl);
-    text-align: left;
-    transition: background-color var(--d-state) var(--ease-out);
-  }
-  @media (hover: hover) {
-    .row:hover {
-      background: var(--paper-2);
-    }
-  }
-  .row.on {
-    background: var(--yellow-wash);
-  }
-  .mini {
-    flex: none;
-    width: 44px;
-    height: 44px;
-    border: var(--line) solid var(--ink);
-    border-radius: var(--r-frame);
-    overflow: hidden;
-    background: var(--paper-2);
-  }
-  .label {
-    display: flex;
-    flex-direction: column;
-    flex: 1;
-    min-width: 0;
-  }
-  .row-name {
-    font-weight: 800;
-    font-size: 16px;
-  }
-  .row-count {
-    color: var(--ink-3);
-    font-size: 14px;
   }
 </style>

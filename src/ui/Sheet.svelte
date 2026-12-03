@@ -1,17 +1,9 @@
-<script lang="ts" module>
-  // Défilement de la page bloqué tant qu'une feuille est ouverte (plusieurs peuvent s'empiler).
-  let openCount = 0;
-  function lockScroll(lock: boolean): void {
-    openCount = Math.max(0, openCount + (lock ? 1 : -1));
-    document.documentElement.classList.toggle("sheet-open", openCount > 0);
-  }
-</script>
-
 <script lang="ts">
   import type { Snippet } from "svelte";
   import X from "@lucide/svelte/icons/x";
   import IconButton from "./IconButton.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { lockPage as lockScroll } from "../lib/ui.svelte";
 
   interface Props {
     open: boolean;

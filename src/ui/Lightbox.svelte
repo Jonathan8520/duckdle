@@ -5,13 +5,15 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import ImageOff from "@lucide/svelte/icons/image-off";
-  import { gallery } from "../lib/ui.svelte";
+  import { gallery, lockPage } from "../lib/ui.svelte";
   import { t } from "../lib/i18n.svelte";
 
   let dialog: HTMLDialogElement;
   let stage: HTMLDivElement | undefined = $state();
   let closing = $state(false);
   let zoomed = $state(false);
+  // Largeur de la planche agrandie (px).
+  let zoomWidth = $state(0);
   let status = $state<"loading" | "ready" | "broken">("loading");
   let drag = $state(0);
   let direction = $state(0);
@@ -23,13 +25,13 @@
     if (gallery.open && !dialog.open) {
       closing = false;
       dialog.showModal();
-      document.documentElement.classList.add("sheet-open");
+      lockPage(true);
     } else if (!gallery.open && dialog.open && !closing) {
       closing = true;
       setTimeout(() => {
         closing = false;
         dialog.close();
-        document.documentElement.classList.remove("sheet-open");
+        lockPage(false);
       }, 180);
     }
   });
@@ -61,21 +63,28 @@
     else if (event.key === "ArrowRight") go(1);
   }
 
-  // Toucher l'image : taille réelle, centrée sur le point touché.
+  // Toucher l'image : agrandie (jusqu'au double, sans dépasser trois fois sa taille réelle),
+  // centrée sur le point touché.
   function toggleZoom(event: MouseEvent): void {
     if (status !== "ready" || Math.abs(drag) > 4) return;
+    if (zoomed) {
+      zoomed = false;
+      return;
+    }
     const img = event.currentTarget as HTMLImageElement;
     const rect = img.getBoundingClientRect();
-    const fx = (event.clientX - rect.left) / rect.width;
-    const fy = (event.clientY - rect.top) / rect.height;
-    zoomed = !zoomed;
-    if (zoomed && stage) {
-      requestAnimationFrame(() => {
-        if (!stage) return;
-        stage.scrollLeft = fx * stage.scrollWidth - stage.clientWidth / 2;
-        stage.scrollTop = fy * stage.scrollHeight - stage.clientHeight / 2;
-      });
-    }
+    const fit = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight);
+    const shownW = img.naturalWidth * fit;
+    const shownH = img.naturalHeight * fit;
+    const fx = Math.min(1, Math.max(0, (event.clientX - rect.left - (rect.width - shownW) / 2) / shownW));
+    const fy = Math.min(1, Math.max(0, (event.clientY - rect.top - (rect.height - shownH) / 2) / shownH));
+    zoomWidth = Math.round(Math.max(shownW * 1.25, Math.min(shownW * 2, img.naturalWidth * 3)));
+    zoomed = true;
+    requestAnimationFrame(() => {
+      if (!stage) return;
+      stage.scrollLeft = fx * stage.scrollWidth - stage.clientWidth / 2;
+      stage.scrollTop = fy * stage.scrollHeight - stage.clientHeight / 2;
+    });
   }
 
   // Glisser horizontalement (sans zoom) pour changer de planche.
@@ -139,6 +148,7 @@
           class:ready={status === "ready"}
           style:--drag="{drag}px"
           style:--from="{direction * 24}px"
+          style:width={zoomed ? `${zoomWidth}px` : undefined}
           src={slide.src}
           alt={slide.title}
           draggable="false"
@@ -255,8 +265,9 @@
   }
   /* Les planches d'Inducks font 400 pixels de haut : pas plus du double, sinon elles floutent. */
   .page {
-    max-width: 100%;
-    max-height: min(100%, 820px);
+    width: 100%;
+    height: 100%;
+    max-height: 820px;
     object-fit: contain;
     border-radius: 2px;
     cursor: zoom-in;
@@ -273,6 +284,7 @@
     transform: translateX(var(--drag));
   }
   .zoomed .page {
+    height: auto;
     max-width: none;
     max-height: none;
     margin: auto;

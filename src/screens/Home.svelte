@@ -7,7 +7,7 @@
   import ModeSheet from "../home/ModeSheet.svelte";
   import Empty from "../ui/Empty.svelte";
   import { loadMeta, loadDaily, allPeople, type Meta, type Daily, type ModeInfo, type People } from "../lib/data.svelte";
-  import { groupModes, findMode, modeName } from "../lib/modes";
+  import { modeShelves, findMode, modeName } from "../lib/modes";
   import { dailyResult } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { liveStats, live, watchOnline } from "../lib/online.svelte";
@@ -65,17 +65,7 @@
   });
   const countdown = $derived(t("common.time_hm", { h: Math.floor(left / 3600), m: String(Math.floor((left % 3600) / 60)).padStart(2, "0") }));
 
-  const groups = $derived.by(() => {
-    if (!meta) return [];
-    const g = groupModes(meta);
-    return [
-      { key: "start", label: t("home.group.start"), modes: [...g.selection.slice(0, 1), ...g.universe, ...g.selection.slice(1)] },
-      { key: "era", label: t("home.group.era"), modes: g.era },
-      { key: "country", label: t("home.group.countries"), modes: g.country },
-      { key: "kiosk", label: t("home.group.kiosks"), modes: g.kiosk },
-      { key: "other", label: t("home.group.other"), modes: g.production },
-    ].filter((group) => group.modes.length);
-  });
+  const groups = $derived(modeShelves(meta));
   let shelf = $state("start");
   const shown = $derived(groups.find((g) => g.key === shelf)?.modes ?? groups[0]?.modes ?? []);
 

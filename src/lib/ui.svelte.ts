@@ -19,6 +19,21 @@ export function toast(text: string, { tone = "info" as Tone, ms = 2800 } = {}): 
 // Le jeu prend tout l'écran : ni en-tête ni barre d'onglets.
 export const shell = $state({ immersive: false });
 
+// Défilement de la page bloqué tant qu'une feuille ou la visionneuse est ouverte (elles peuvent
+// s'empiler). La barre de défilement disparaît : une marge de même largeur la remplace, pour
+// que la page ne bouge pas dessous.
+let locks = 0;
+export function lockPage(lock: boolean): void {
+  const root = document.documentElement;
+  if (lock && locks === 0) {
+    const bar = window.innerWidth - root.clientWidth;
+    root.style.paddingRight = bar > 0 ? `${bar}px` : "";
+  }
+  locks = Math.max(0, locks + (lock ? 1 : -1));
+  root.classList.toggle("sheet-open", locks > 0);
+  if (locks === 0) root.style.paddingRight = "";
+}
+
 export type Theme = "auto" | "light" | "dark";
 const THEME_KEY = "duckdle:theme";
 

@@ -108,3 +108,18 @@ export function findMode(meta: Meta | null, id: string): ModeInfo | null {
   const m = meta?.modes.find((mode) => mode.id === id);
   return m ? normalizeMode(m) : null;
 }
+
+export interface Shelf { key: string; label: string; modes: ModeInfo[] }
+
+// Les rayons de l'accueil (et du choix d'un mode) : pour commencer, époques, pays, kiosques, autres.
+export function modeShelves(meta: Meta | null): Shelf[] {
+  if (!meta) return [];
+  const g = groupModes(meta);
+  return [
+    { key: "start", label: t("home.group.start"), modes: [...g.selection.slice(0, 1), ...g.universe, ...g.selection.slice(1)] },
+    { key: "era", label: t("home.group.era"), modes: g.era },
+    { key: "country", label: t("home.group.countries"), modes: g.country },
+    { key: "kiosk", label: t("home.group.kiosks"), modes: g.kiosk },
+    { key: "other", label: t("home.group.other"), modes: g.production },
+  ].filter((shelf) => shelf.modes.length);
+}
