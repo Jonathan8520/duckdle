@@ -20,7 +20,7 @@ jobs:
     steps:
       - name: Lire les statistiques publiques
         env:
-          # Clé publique du site (la même que dans site/js/online.js), faite pour être visible.
+          # Clé publique du site (la même que dans src/lib/online.svelte.ts), faite pour être visible.
           SUPABASE_URL: https://jzzpyknxuueiynyugiox.supabase.co
           SUPABASE_KEY: sb_publishable_nMWd8aKhXrnJjy5JSLam0A_QUnMHVKH
         run: |

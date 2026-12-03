@@ -1,50 +1,68 @@
 name: Tests
 
+# Tout ce qui peut casser le jeu, à chaque envoi : types et données, règles du jeu,
+# pipeline Inducks, fonctions de la base, puis le site construit, joué dans Chromium
+# sur téléphone et sur ordinateur.
 on:
   push:
-    branches: [main]
-    paths:
-      - "pipeline/**"
-      - "scripts/**"
-      - "site/**"
-      - "tests/**"
-      - "supabase/**"
+    paths-ignore:
+      - "**.md"
+      - "public/data/**"
   pull_request:
+  workflow_dispatch:
 
 permissions:
   contents: read
 
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+          cache: npm
 
       - uses: actions/setup-python@v7
         with:
           python-version: "3.13"
 
-      - uses: actions/setup-node@v7
-        with:
-          node-version: "24"
+      - name: Dépendances
+        run: npm ci
+
+      - name: Types, traductions et données
+        run: npm run check
+
+      - name: Règles du jeu et synchronisation des comptes
+        run: npm test
 
       - name: Pipeline de données
-        run: python -m unittest discover -s pipeline -v
+        run: npm run test:data
 
-      - name: Syntaxe du JavaScript
-        run: for f in site/js/*.js site/sw.js; do node --check "$f"; done
+      - name: Base de données (Postgres jetable, imitation de Supabase)
+        run: npm run test:sql
 
-      - name: Cohérence du site
-        run: node scripts/check-site.mjs
+      - name: Construire le site
+        run: npm run build
 
-      - name: Synchronisation des comptes
-        run: node tests/sync.test.mjs
+      - name: Navigateur de test
+        run: npx playwright install --with-deps chromium
 
-      - name: Base de données (Postgres local, imitation de Supabase)
-        run: |
-          sudo systemctl start postgresql.service
-          sudo -u postgres psql -q -c "create database duck"
-          sudo -u postgres psql -q -d duck < tests/supabase-stub.sql
-          for f in supabase/migrations/*.sql; do sudo -u postgres psql -q -d duck -v ON_ERROR_STOP=1 --single-transaction < "$f"; done
-          sudo -u postgres psql -q -d duck -v ON_ERROR_STOP=1 < tests/supabase.test.sql
+      - name: Parties de bout en bout
+        run: npm run test:e2e
+
+      - name: Rapport des tests ratés
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: playwright
+          path: test-results
+          retention-days: 5
+          if-no-files-found: ignore

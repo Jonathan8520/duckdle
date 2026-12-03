@@ -9,7 +9,7 @@
      des défis du jour sans jamais modifier un jour déjà publié.
 
 Usage :
-  python pipeline/build_data.py --archive isv.tgz --out site/data
+  python pipeline/build_data.py --archive isv.tgz --out public/data
 """
 
 from __future__ import annotations

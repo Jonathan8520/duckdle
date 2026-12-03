@@ -57,12 +57,12 @@ jobs:
           ls -lh isv.tgz
 
       - name: Construire les données
-        run: python pipeline/build_data.py --archive isv.tgz --out site/data ${{ inputs.force && '--force' || '' }}
+        run: python pipeline/build_data.py --archive isv.tgz --out public/data ${{ inputs.force && '--force' || '' }}
 
       # Avant d'enregistrer quoi que ce soit : des données cassées sur main bloqueraient
       # ensuite tous les déploiements, corrections du site comprises.
       - name: Vérifier les données
-        run: node scripts/check-site.mjs
+        run: node scripts/check-data.mjs
 
       - name: Garder les données de l'essai à blanc
         # inputs.publish n'existe qu'au lancement manuel : ailleurs, on publie toujours.
@@ -71,7 +71,7 @@ jobs:
         uses: actions/upload-artifact@v7
         with:
           name: donnees
-          path: site/data
+          path: public/data
           retention-days: 3
 
       - name: Garder l'export Inducks de l'essai à blanc
@@ -90,7 +90,7 @@ jobs:
         run: |
           git config user.name "Jonathan Levy"
           git config user.email "jonathan.levy2@etu.univ-paris1.fr"
-          git add site/data
+          git add public/data
           if git diff --cached --quiet; then
             echo "Aucun changement."
             echo "changed=false" >> "$GITHUB_OUTPUT"

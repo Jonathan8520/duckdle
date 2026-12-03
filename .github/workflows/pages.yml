@@ -1,12 +1,17 @@
 name: Site
 
-# Publie le dossier site/ sur la branche gh-pages, servie par GitHub Pages.
+# Construit le site (Vite) et publie dist/ sur la branche gh-pages, servie par GitHub Pages.
 on:
   push:
     branches: [main]
     paths:
-      - "site/**"
-      - "scripts/**"
+      - "src/**"
+      - "public/**"
+      - "index.html"
+      - "package.json"
+      - "package-lock.json"
+      - "vite.config.ts"
+      - "scripts/check-data.mjs"
       - ".github/workflows/pages.yml"
   workflow_dispatch:
   workflow_call:
@@ -34,21 +39,26 @@ jobs:
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
+          cache: npm
 
-      - name: Vérifier le site et les données
-        run: node scripts/check-site.mjs
+      - name: Dépendances
+        run: npm ci
+
+      - name: Vérifier le code et les données
+        run: npm run check && npm test
+
+      - name: Construire
+        run: |
+          npm run build
+          # Sans version, les téléphones garderaient l'ancienne appli en cache.
+          if grep -q "__VERSION__\|__SHELL__" dist/sw.js; then echo "::error::service worker sans version"; exit 1; fi
 
       - name: Publier sur gh-pages
         env:
           TOKEN: ${{ github.token }}
         run: |
           version="$(git rev-parse --short HEAD)"
-          sed -i "s/__VERSION__/${version}/g" site/index.html site/sw.js
-          # Sans version, les téléphones garderaient l'ancienne appli en cache.
-          if grep -q "__VERSION__" site/index.html site/sw.js; then echo "::error::__VERSION__ non remplacé"; exit 1; fi
-          # Chaque module est versionné : un téléphone ne garde pas un ancien fichier en cache.
-          sed -i -E "s#(from \"\./[a-z0-9]+\.js)\"#\1?v=${version}\"#g" site/js/*.js
-          cd site
+          cd dist
           touch .nojekyll
           git init --quiet --initial-branch gh-pages
           git config user.name "Jonathan Levy"
