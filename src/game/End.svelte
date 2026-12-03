@@ -68,6 +68,8 @@
     if (setup.kind === "challenge") return t("end.kicker.challenge", { mode });
     return mode;
   });
+  // Le mode entre parenthèses passe à la ligne d'un bloc plutôt que coupé en deux.
+  const kickerParts = $derived(kicker.match(/^(.+?)\s+(\(.+)$/)?.slice(1) ?? [kicker]);
 
   const verdict = $derived.by(() => {
     if (already) return partial ? t("daily.interrupted_long") : t("daily.already");
@@ -179,70 +181,72 @@
 </script>
 
 <article class="end">
-  <header class="head">
-    <p class="kicker">{kicker}</p>
-    <p class="score display num" aria-label={setup.zen ? t("end.count", { correct, total }) : t("common.points", { n: score })}>
-      {#if setup.zen}
-        {shown}<small>/{total}</small>
-      {:else}
-        {formatNumber(shown)}<small>{t("common.pts")}</small>
-      {/if}
-    </p>
-    <div class="marks"><Marks marks={rows.map((r) => (r.skipped ? "skip" : r.mark))} {total} size="lg" stamp={!already} /></div>
-    <p class="verdict">
-      {#if !setup.zen && !already}<strong>{t("end.count", { correct, total })}</strong>{/if}
-      {verdict}
-    </p>
-    {#if record}
-      <p class="record"><Trophy size={16} strokeWidth={2.4} aria-hidden="true" />{t("end.record")}</p>
-    {:else if setup.kind === "mode" && !setup.zen && best > 0}
-      <p class="best">{t("home.record", { n: formatNumber(Math.max(best, score)) })}</p>
-    {/if}
-    {#if challengeNote}<p class="challenge">{challengeNote}</p>{/if}
-    {#if already}
-      <p class="next-daily"><Timer size={16} strokeWidth={2.4} aria-hidden="true" />{t("daily.next", { time: countdown })}</p>
-    {/if}
-  </header>
-
-  <div class="actions">
-    {#if daily}
-      <Button variant="primary" size="lg" icon={Share2} onclick={shareDaily}>{t("end.share")}</Button>
-      {#if replayHref}
-        <Button variant="outline" size="lg" icon={RotateCcw} href={replayHref}>{t("end.replay")}</Button>
-      {:else}
-        <Button variant="outline" size="lg" icon={CalendarDays} href={href("archive")}>{t("home.archives.title")}</Button>
-      {/if}
-    {:else if setup.zen}
-      <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
-      <Button variant="outline" size="lg" icon={Timer} href={href("play", setup.modeId)}>{t("end.play_for_real")}</Button>
-    {:else if setup.kind === "challenge"}
-      <Button variant="primary" size="lg" icon={Swords} onclick={challengeFriend}>{t("end.challenge_back")}</Button>
-      <Button variant="outline" size="lg" href="#/">{t("common.home")}</Button>
-    {:else}
-      <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
-      <Button variant="outline" size="lg" icon={Swords} onclick={challengeFriend}>{t("end.challenge_friend")}</Button>
-    {/if}
-  </div>
-
-  {#if stats}
-    <section class="crowd" aria-labelledby="crowd-title">
-      <h2 id="crowd-title" class="section-title">{t("end.crowd.title")}</h2>
-      <p class="crowd-line">
-        {#if setup.kind === "daily" && stats.players === 1}
-          {t("end.crowd.first")}
+  <div class="sheet">
+    <header class="head">
+      <p class="kicker">{kickerParts[0]}{#if kickerParts[1]}{" "}<span class="unit">{kickerParts[1]}</span>{/if}</p>
+      <p class="score display num" aria-label={setup.zen ? t("end.count", { correct, total }) : t("common.points", { n: score })}>
+        {#if setup.zen}
+          {shown}<small>/{total}</small>
         {:else}
-          {t(setup.kind === "archive" ? "end.crowd.better_archive" : "end.crowd.better", { percent: t("stats.percent", { n: Math.round(stats.better_than ?? 0) }) })}
+          {formatNumber(shown)}<small>{t("common.pts")}</small>
         {/if}
       </p>
-      <p class="crowd-sub">{t("end.crowd.summary", { n: stats.players, average: t("common.points", { n: Math.round(stats.average) }) })}</p>
-      <div class="chart"><Histogram values={stats.correct} mine={correct} caption={t("end.crowd.chart")} /></div>
-    </section>
-  {/if}
+      <div class="marks"><Marks marks={rows.map((r) => (r.skipped ? "skip" : r.mark))} {total} size="lg" stamp={!already} /></div>
+      <p class="verdict">
+        {#if !setup.zen && !already}<strong>{t("end.count", { correct, total })}</strong>{/if}
+        {verdict}
+      </p>
+      {#if record}
+        <p class="record"><Trophy size={16} strokeWidth={2.4} aria-hidden="true" />{t("end.record")}</p>
+      {:else if setup.kind === "mode" && !setup.zen && best > 0}
+        <p class="best">{t("home.record", { n: formatNumber(Math.max(best, score)) })}</p>
+      {/if}
+      {#if challengeNote}<p class="challenge">{challengeNote}</p>{/if}
+      {#if already}
+        <p class="next-daily"><Timer size={16} strokeWidth={2.4} aria-hidden="true" />{t("daily.next", { time: countdown })}</p>
+      {/if}
+    </header>
+
+    <div class="actions">
+      {#if daily}
+        <Button variant="primary" size="lg" icon={Share2} onclick={shareDaily}>{t("end.share")}</Button>
+        {#if replayHref}
+          <Button variant="outline" size="lg" icon={RotateCcw} href={replayHref}>{t("end.replay")}</Button>
+        {:else}
+          <Button variant="outline" size="lg" icon={CalendarDays} href={href("archive")}>{t("home.archives.title")}</Button>
+        {/if}
+      {:else if setup.zen}
+        <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
+        <Button variant="outline" size="lg" icon={Timer} href={href("play", setup.modeId)}>{t("end.play_for_real")}</Button>
+      {:else if setup.kind === "challenge"}
+        <Button variant="primary" size="lg" icon={Swords} onclick={challengeFriend}>{t("end.challenge_back")}</Button>
+        <Button variant="outline" size="lg" href="#/">{t("common.home")}</Button>
+      {:else}
+        <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
+        <Button variant="outline" size="lg" icon={Swords} onclick={challengeFriend}>{t("end.challenge_friend")}</Button>
+      {/if}
+    </div>
+
+    {#if stats}
+      <section class="crowd" aria-labelledby="crowd-title">
+        <h2 id="crowd-title" class="section-title">{t("end.crowd.title")}</h2>
+        <p class="crowd-line">
+          {#if setup.kind === "daily" && stats.players === 1}
+            {t("end.crowd.first")}
+          {:else}
+            {t(setup.kind === "archive" ? "end.crowd.better_archive" : "end.crowd.better", { percent: t("stats.percent", { n: Math.round(stats.better_than ?? 0) }) })}
+          {/if}
+        </p>
+        <p class="crowd-sub">{t("end.crowd.summary", { n: stats.players, average: t("common.points", { n: Math.round(stats.average) }) })}</p>
+        <div class="chart"><Histogram values={stats.correct} mine={correct} caption={t("end.crowd.chart")} /></div>
+      </section>
+    {/if}
+  </div>
 
   {#if rows.length}
     <section class="recap" aria-labelledby="recap-title">
       <h2 id="recap-title" class="section-title">{t("end.recap")}</h2>
-      <ol class="list">
+      <ol class="list" style:--half={Math.ceil(rows.length / 2)}>
         {#each rows as row, i (row.item.id + i)}
           {@const answer = answerLine(row)}
           {@const share = shares.get(row.item.id)}
@@ -285,6 +289,9 @@
     color: var(--ink-2);
     font-weight: 800;
     font-size: 15px;
+  }
+  .unit {
+    display: inline-block;
   }
   .score {
     display: flex;
@@ -477,6 +484,74 @@
   }
   .points.zero {
     color: var(--ink-3);
+  }
+  /* Grand écran : le score et la suite à gauche, les cases en regard, sur deux colonnes
+     dès que la place le permet. Tout tient sur un écran d'ordinateur. */
+  @media (min-width: 760px) {
+    .end {
+      display: grid;
+      grid-template-columns: minmax(0, 320px) minmax(0, 1fr);
+      gap: 40px;
+      align-items: start;
+      max-width: calc(var(--page-max) + 2 * var(--gutter));
+      padding-top: var(--page-top);
+    }
+    .head {
+      align-items: flex-start;
+      padding: 0;
+      text-align: left;
+    }
+    .actions {
+      grid-template-columns: 1fr;
+      max-width: none;
+      margin: 24px 0 0;
+    }
+    /* Les autres joueurs : une rubrique comme le détail des cases, sans encadré. */
+    .crowd {
+      margin-top: 36px;
+      padding: 0;
+      border: 0;
+      border-radius: 0;
+      background: none;
+    }
+    .crowd-line {
+      margin-top: 12px;
+      padding-top: 10px;
+      border-top: var(--frame) solid var(--ink);
+    }
+    .recap {
+      margin-top: 0;
+      container-type: inline-size;
+    }
+  }
+  @media (min-width: 760px) and (min-height: 640px) {
+    .sheet {
+      position: sticky;
+      top: calc(var(--safe-top) + 24px);
+    }
+  }
+  @media (min-width: 1100px) {
+    .end {
+      grid-template-columns: 360px minmax(0, 1fr);
+      gap: 56px;
+    }
+  }
+  @container (min-width: 680px) {
+    .list {
+      display: grid;
+      grid-template-rows: repeat(var(--half), auto);
+      grid-auto-columns: minmax(0, 1fr);
+      grid-auto-flow: column;
+      column-gap: 40px;
+    }
+    .story {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      line-clamp: 2;
+      white-space: normal;
+      text-wrap: balance;
+    }
   }
   @keyframes mark-in {
     from {
