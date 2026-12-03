@@ -198,7 +198,7 @@
         {#each { length: 4 } as _, i (i)}
           <li class="artist ghost" aria-hidden="true">
             <div class="who"><span class="ghost-face"></span><span class="ghost-line"></span></div>
-            <div class="pages">{#each { length: 4 } as _, k (k)}<span class="page-thumb"></span>{/each}</div>
+            <div class="pages">{#each { length: 5 } as _, k (k)}<span class="page-thumb"></span>{/each}</div>
           </li>
         {/each}
       {:else}
@@ -217,7 +217,7 @@
             </div>
             {#if a.pages.length}
               <ul class="pages">
-                {#each a.pages.slice(0, 4) as item, k (item.id)}
+                {#each a.pages.slice(0, 5) as item, k (item.id)}
                   <li>
                     <button class="page-thumb" type="button" onclick={() => open(a, k)} aria-label={t("atelier.page_of", { name: a.name })}>
                       <ComicImage image={item.image} position="50% 45%" zoom={1.15} />
@@ -244,7 +244,7 @@
 <style>
   .page {
     width: 100%;
-    max-width: 1040px;
+    max-width: calc(var(--page-max) + 2 * var(--gutter));
     margin: 0 auto;
     padding: var(--page-top) var(--gutter) 0;
   }
@@ -469,6 +469,10 @@
     gap: 8px;
     margin-top: 12px;
   }
+  /* La cinquième planche ne sort que sur une fiche assez large (grand écran). */
+  .pages > :nth-child(n + 5) {
+    display: none;
+  }
   .page-thumb {
     display: block;
     width: 100%;
@@ -521,7 +525,7 @@
     .pages {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
-    .pages li:nth-child(4) {
+    .pages > :nth-child(4) {
       display: none;
     }
   }
@@ -561,6 +565,32 @@
       margin: 0;
       padding-left: 0;
       padding-right: 0;
+    }
+  }
+  /* Grand écran : deux dessinateurs par ligne, chacun avec ses planches sous son nom. Les
+     planches d'une même ligne restent alignées en bas, même si un nom prend deux lignes. */
+  @media (min-width: 960px) {
+    .artists {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 48px;
+    }
+    .artist {
+      container: artist / inline-size;
+      display: flex;
+      flex-direction: column;
+      align-items: stretch;
+      gap: 12px;
+    }
+    .pages {
+      margin-top: auto;
+    }
+  }
+  @container artist (min-width: 620px) {
+    .pages {
+      grid-template-columns: repeat(5, minmax(0, 1fr));
+    }
+    .pages > :nth-child(5) {
+      display: block;
     }
   }
   @keyframes rise {
