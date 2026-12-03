@@ -61,7 +61,7 @@
     <section class="block">
       <h2 class="section-title">{t("about.source")}</h2>
       <p><Rich key="about.source_text">{#snippet inducks()}<a href="https://inducks.org" target="_blank" rel="noopener">Inducks</a>{/snippet}</Rich></p>
-      {#if meta}<p class="muted">{t("about.updated", { date: formatDate(meta.generated, { day: "numeric", month: "long", year: "numeric" }) })}</p>{/if}
+      {#if meta}<p class="muted">{t("about.updated", { date: formatDate(meta.generated, { day: "numeric", month: "long", year: "numeric" }).replace(/ /g, "\u00a0") })}</p>{/if}
     </section>
 
     <section class="block">
@@ -73,7 +73,7 @@
       <h2 class="section-title">{t("about.credits")}</h2>
       <p><Rich key="about.credits_1">{#snippet licence()}<a href="https://inducks.org/inducks/COPYING" target="_blank" rel="noopener">{t("about.licence_link")}</a>{/snippet}</Rich></p>
       <p><Rich key="about.credits_2">{#snippet dm()}<a href="https://github.com/bperel/DucksManager" target="_blank" rel="noopener">DucksManager</a>{/snippet}</Rich></p>
-      <p>{t("about.credits_3")}</p>
+      <p>{t("about.credits_3").replace("© ", "©\u00a0")}</p>
       <p><a href="https://github.com/jonathan8520/duckdle" target="_blank" rel="noopener">{t("about.source_code", { author: "Jonathan8520" })}</a></p>
     </section>
   </div>
@@ -119,6 +119,11 @@
     font-size: 28px;
     font-weight: 800;
     line-height: 1;
+  }
+  /* Les rubriques de fin ont leur filet, comme les étapes et les modes au-dessus. */
+  .info .section-title {
+    padding-bottom: 12px;
+    border-bottom: var(--line) solid var(--ink);
   }
   .steps {
     display: flex;
