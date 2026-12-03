@@ -256,7 +256,10 @@
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: auto minmax(0, 1fr) auto;
     grid-template-areas: "top" "stage" "side";
-    gap: 10px;
+    --row-gap: 10px;
+    /* Téléphone debout : la réponse recouvre aussi le minuteur, jamais une partie de lui. */
+    --cover-timer: calc(var(--row-gap) + 22px);
+    gap: var(--row-gap);
     width: 100%;
     max-width: 640px;
     height: 100dvh;
@@ -298,7 +301,7 @@
     left: -2px;
     right: -2px;
     bottom: -2px;
-    min-height: calc(100% + 4px);
+    min-height: calc(100% + 4px + var(--cover-timer));
     display: flex;
     flex-direction: column;
     z-index: 2;
@@ -378,6 +381,10 @@
   .paused {
     background-color: var(--paper);
   }
+  /* Sans chrono, rien à recouvrir au-dessus des dessinateurs. */
+  .zen {
+    --cover-timer: 0px;
+  }
 
   /* Tablette debout : colonne plus étroite (les planches d'Inducks sont petites, une case
      trop grande flouterait) et réponse sous les dessinateurs. */
@@ -398,7 +405,7 @@
   /* Téléphone bas (petits écrans, barre du navigateur) : on gagne de la place partout. */
   @media (max-height: 640px) {
     .game {
-      gap: 8px;
+      --row-gap: 8px;
       padding-top: calc(var(--safe-top) + 6px);
       padding-bottom: calc(var(--safe-bottom) + 8px);
     }
@@ -415,6 +422,7 @@
       grid-template-areas: "top top" "stage side";
       column-gap: 16px;
       max-width: none;
+      --cover-timer: 0px;
     }
     .side {
       justify-content: center;

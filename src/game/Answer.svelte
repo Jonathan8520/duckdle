@@ -97,6 +97,7 @@
     border-radius: var(--r-box);
     background: var(--surface);
     animation: rise var(--d-sheet) var(--ease-sheet) both;
+    container-type: inline-size;
   }
   .verdict {
     display: flex;
@@ -167,6 +168,24 @@
     font-size: 13px;
     font-weight: 700;
     white-space: nowrap;
+  }
+  /* Carte très étroite (petits téléphones) : les points d'une bonne réponse passent sous le
+     verdict, pour que « Bien vu » et le nom du dessinateur gardent leur ligne. */
+  @container (max-width: 300px) {
+    .good .verdict {
+      flex-wrap: wrap;
+      row-gap: 8px;
+    }
+    .good .points {
+      flex-direction: row;
+      align-items: baseline;
+      gap: 8px;
+      flex-basis: 100%;
+      padding-left: 56px;
+    }
+    .good .total {
+      font-size: 30px;
+    }
   }
   .story {
     display: flex;

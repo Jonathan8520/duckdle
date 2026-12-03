@@ -90,16 +90,17 @@
 
 <div class="page">
   <header class="head">
-    <h1 class="title">{t("stats.title")}</h1>
-    <p class="lede">{t("stats.private")}</p>
+    <div>
+      <h1 class="title">{t("stats.title")}</h1>
+      <p class="lede">{t("stats.private")}</p>
+    </div>
+    {#if !session.user}
+      <a class="account" href={href("profile")}>
+        <CircleUser size={22} strokeWidth={2.2} aria-hidden="true" />
+        <span>{t("account.pitch_short")}</span>
+      </a>
+    {/if}
   </header>
-
-  {#if !session.user}
-    <a class="account" href={href("profile")}>
-      <CircleUser size={22} strokeWidth={2.2} aria-hidden="true" />
-      <span>{t("account.pitch_short")}</span>
-    </a>
-  {/if}
 
   {#if totals.played === 0 && !daily}
     <div class="empty">
@@ -114,78 +115,87 @@
       <div><dt>{t("stats.best_streak")}</dt><dd class="display num">{formatNumber(best)}</dd></div>
     </dl>
 
-    {#if daily}
-      <section class="block" aria-labelledby="daily-stats">
-        <h2 id="daily-stats" class="section-title">{t("stats.daily_title")}</h2>
-        <dl class="figures small">
-          <div><dt>{t("stats.daily_played", { n: daily.played })}</dt><dd class="display num">{formatNumber(daily.played)}</dd></div>
-          <div><dt>{t("stats.daily_average")}</dt><dd class="display num">{formatNumber(daily.average)}</dd></div>
-        </dl>
-        {#if daily.played >= 3}
-          <Histogram values={daily.spread} mine={daily.today} caption={t("stats.daily_chart")} />
-        {/if}
-      </section>
-    {/if}
+    <div class="board" class:three={Boolean(daily) && modes.length > 0}>
+      {#if daily}
+        <section class="block" aria-labelledby="daily-stats">
+          <h2 id="daily-stats" class="section-title">{t("stats.daily_title")}</h2>
+          <dl class="figures small">
+            <div><dt>{t("stats.daily_played", { n: daily.played })}</dt><dd class="display num">{formatNumber(daily.played)}</dd></div>
+            <div><dt>{t("stats.daily_average")}</dt><dd class="display num">{formatNumber(daily.average)}</dd></div>
+          </dl>
+          {#if daily.played >= 3}
+            <Histogram values={daily.spread} mine={daily.today} caption={t("stats.daily_chart")} />
+          {/if}
+        </section>
+      {/if}
 
-    {#if modes.length}
-      <section class="block" aria-labelledby="mode-stats">
-        <h2 id="mode-stats" class="section-title">{t("stats.by_mode")}</h2>
-        <ul class="modes">
-          {#each modes as row (row.mode.id)}
-            <li class="mode">
-              <div class="mode-head">
-                <span class="mode-name">
-                  {#if row.medal}<span class="medal {row.medal.id}" title={t(`medal.${row.medal.id}`)}><Award size={16} strokeWidth={2.4} aria-hidden="true" /></span>{:else}<span class="medal none" aria-hidden="true"></span>{/if}
-                  {modeTitle(row.mode)}
-                </span>
-                <span class="record num">{t("stats.record", { n: formatNumber(row.st.best) })}</span>
-              </div>
-              <span class="meter" aria-hidden="true"><span style:--p={row.progress}></span></span>
-              <p class="note">
-                {t("stats.found", { n: row.st.correct, total: row.st.rounds })}
-                {row.next ? t("stats.next_medal", { medal: t(`medal.${row.next.id}`), n: row.next.need }) : t("stats.all_medals")}
-              </p>
-            </li>
-          {/each}
-        </ul>
-      </section>
-    {/if}
-
-    {#if eye}
-      <section class="block eye" aria-label={t("stats.best")}>
-        <div>
-          <h2 class="section-title">{t("stats.best")}</h2>
-          <ul class="people">
-            {#each eye.top as e (e.code)}
-              <li><Avatar artist={people[e.code]} size={34} /><span class="who">{people[e.code]?.name || e.code}</span><b class="num good">{percent(e.rate * 100)}</b></li>
+      {#if modes.length}
+        <section class="block" aria-labelledby="mode-stats">
+          <h2 id="mode-stats" class="section-title">{t("stats.by_mode")}</h2>
+          <ul class="modes">
+            {#each modes as row (row.mode.id)}
+              <li class="mode">
+                <div class="mode-head">
+                  <span class="mode-name">
+                    {#if row.medal}<span class="medal {row.medal.id}" title={t(`medal.${row.medal.id}`)}><Award size={16} strokeWidth={2.4} aria-hidden="true" /></span>{:else}<span class="medal none" aria-hidden="true"></span>{/if}
+                    {modeTitle(row.mode)}
+                  </span>
+                  <span class="record num">{t("stats.record", { n: formatNumber(row.st.best) })}</span>
+                </div>
+                <span class="meter" aria-hidden="true"><span style:--p={row.progress}></span></span>
+                <p class="note">
+                  {t("stats.found", { n: row.st.correct, total: row.st.rounds })}
+                  {row.next ? t("stats.next_medal", { medal: t(`medal.${row.next.id}`), n: row.next.need }) : t("stats.all_medals")}
+                </p>
+              </li>
             {/each}
           </ul>
-        </div>
-        {#if eye.worst.length}
-          <div>
-            <h2 class="section-title">{t("stats.worst")}</h2>
-            <ul class="people">
-              {#each eye.worst as e (e.code)}
-                <li><Avatar artist={people[e.code]} size={34} /><span class="who">{people[e.code]?.name || e.code}</span><b class="num">{percent(e.rate * 100)}</b></li>
-              {/each}
-            </ul>
+        </section>
+      {/if}
+
+      {#if eye}
+        <section class="block eye" aria-label={t("stats.best")}>
+          <div class="lists">
+            <div>
+              <h2 class="section-title">{t("stats.best")}</h2>
+              <ul class="people">
+                {#each eye.top as e (e.code)}
+                  <li><Avatar artist={people[e.code]} size={34} /><span class="who">{people[e.code]?.name || e.code}</span><b class="num good">{percent(e.rate * 100)}</b></li>
+                {/each}
+              </ul>
+            </div>
+            {#if eye.worst.length}
+              <div>
+                <h2 class="section-title">{t("stats.worst")}</h2>
+                <ul class="people">
+                  {#each eye.worst as e (e.code)}
+                    <li><Avatar artist={people[e.code]} size={34} /><span class="who">{people[e.code]?.name || e.code}</span><b class="num">{percent(e.rate * 100)}</b></li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
           </div>
-        {/if}
-      </section>
-    {:else}
-      <p class="hint">{t("stats.eye_hint")}</p>
-    {/if}
+        </section>
+      {:else}
+        <p class="block hint">{t("stats.eye_hint")}</p>
+      {/if}
+    </div>
   {/if}
 </div>
 
 <style>
   .page {
     width: 100%;
-    max-width: 820px;
+    max-width: calc(var(--page-max) + 2 * var(--gutter));
     margin: 0 auto;
     padding: var(--page-top) var(--gutter) 0;
   }
   .head {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: flex-end;
+    justify-content: space-between;
+    gap: 16px 40px;
     padding-bottom: 14px;
     border-bottom: 3px solid var(--ink);
   }
@@ -204,9 +214,9 @@
   }
   .account {
     display: flex;
+    flex: 1 1 100%;
     align-items: center;
     gap: 10px;
-    margin-top: 16px;
     padding: 12px 14px;
     border: var(--line) dashed var(--ink-3);
     border-radius: var(--r-ctl);
@@ -272,8 +282,36 @@
       border-right: 0;
     }
   }
-  .block {
+  /* Grand écran : les blocs côte à côte plutôt qu'à la suite. */
+  .board {
+    display: grid;
+    gap: 36px 48px;
     margin-top: 36px;
+  }
+  .block {
+    min-width: 0;
+  }
+  @media (min-width: 760px) {
+    .head {
+      flex-wrap: nowrap;
+    }
+    .account {
+      flex: 0 1 380px;
+    }
+    .board {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+    .board.three > :last-child {
+      grid-column: 1 / -1;
+    }
+  }
+  @media (min-width: 1100px) {
+    .board.three {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+    .board.three > :last-child {
+      grid-column: auto;
+    }
   }
   .section-title {
     font-family: var(--f-display);
@@ -358,12 +396,16 @@
     color: var(--ink-2);
     font-size: 14px;
   }
+  /* Les deux listes de dessinateurs côte à côte dès que leur bloc est assez large. */
   .eye {
+    container-type: inline-size;
+  }
+  .lists {
     display: grid;
     gap: 28px;
   }
-  @media (min-width: 720px) {
-    .eye {
+  @container (min-width: 560px) {
+    .lists {
       grid-template-columns: 1fr 1fr;
       gap: 32px;
     }
@@ -393,7 +435,6 @@
     color: var(--blue);
   }
   .hint {
-    margin-top: 32px;
     color: var(--ink-2);
   }
   @keyframes fill {
