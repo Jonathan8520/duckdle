@@ -101,108 +101,112 @@
     <h1 class="title">{t("tab.profile")}</h1>
   </header>
 
-  <section class="block" aria-labelledby="account-title">
-    <h2 id="account-title" class="section-title">{t("account.title")}</h2>
-    {#if user}
-      <div class="card">
-        <span class="initial display" aria-hidden="true">{pseudoOf(user).charAt(0).toLocaleUpperCase()}</span>
-        <div class="who">
-          <p class="name">{pseudoOf(user)}</p>
-          <p class="sync" role="status">
-            {#if session.sync === "error"}<CloudOff size={15} strokeWidth={2.4} aria-hidden="true" />{:else}<Cloud size={15} strokeWidth={2.4} aria-hidden="true" />{/if}
-            {syncText || t("account.progress", { n: games })}
-          </p>
+  <div class="board">
+    <section class="block account" aria-labelledby="account-title">
+      <h2 id="account-title" class="section-title">{t("account.title")}</h2>
+      {#if user}
+        <div class="card">
+          <span class="initial display" aria-hidden="true">{pseudoOf(user).charAt(0).toLocaleUpperCase()}</span>
+          <div class="who">
+            <p class="name">{pseudoOf(user)}</p>
+            <p class="sync" role="status">
+              {#if session.sync === "error"}<CloudOff size={15} strokeWidth={2.4} aria-hidden="true" />{:else}<Cloud size={15} strokeWidth={2.4} aria-hidden="true" />{/if}
+              {syncText || t("account.progress", { n: games })}
+            </p>
+          </div>
+          {#if session.sync === "error"}
+            <button class="icon" type="button" onclick={() => sync()} aria-label={t("account.retry_sync")} title={t("account.retry_sync")}>
+              <RefreshCw size={18} strokeWidth={2.4} aria-hidden="true" />
+            </button>
+          {/if}
         </div>
-        {#if session.sync === "error"}
-          <button class="icon" type="button" onclick={() => sync()} aria-label={t("account.retry_sync")} title={t("account.retry_sync")}>
-            <RefreshCw size={18} strokeWidth={2.4} aria-hidden="true" />
-          </button>
-        {/if}
-      </div>
-      <p class="muted">{t("account.progress", { n: games })}</p>
-      <div class="buttons">
-        <Button variant="outline" icon={LogOut} onclick={leave}>{t("account.sign_out")}</Button>
-        <Button variant="quiet" onclick={remove}>{t("account.delete")}</Button>
-      </div>
-    {:else if pending || open === null}
-      <p class="muted">{t("account.local_only")}</p>
-    {:else if open}
-      <p class="pitch">{t("account.pitch")}</p>
-      <form class="form" onsubmit={submit} novalidate>
-        <label class="field">
-          <span>{t("account.pseudo")}</span>
-          <input bind:value={pseudo} name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20" />
-        </label>
-        <label class="field">
-          <span>{t("account.password")}</span>
-          <input bind:value={password} name="password" type="password" autocomplete={creating ? "new-password" : "current-password"} required minlength={PASSWORD_MIN} />
-        </label>
-        {#if note}<p class="note" role="alert">{note}</p>{/if}
+        <p class="muted">{t("account.progress", { n: games })}</p>
         <div class="buttons">
-          <Button type="submit" variant="primary" value="in" busy={busy && !creating}>{t("account.sign_in")}</Button>
-          <Button type="submit" variant="outline" value="up" busy={busy && creating}>{t("account.sign_up")}</Button>
+          <Button variant="outline" icon={LogOut} onclick={leave}>{t("account.sign_out")}</Button>
         </div>
-        <p class="muted small">{t("account.rules", { n: PASSWORD_MIN })}</p>
-      </form>
-    {:else}
-      <p class="muted">{t("account.local_only")} {t("account.unavailable")}</p>
-    {/if}
-  </section>
+        <button class="delete" type="button" onclick={remove}>{t("account.delete")}</button>
+      {:else if pending || open === null}
+        <p class="muted">{t("account.local_only")}</p>
+      {:else if open}
+        <p class="pitch">{t("account.pitch")}</p>
+        <form class="form" onsubmit={submit} novalidate>
+          <div class="fields">
+            <label class="field">
+              <span>{t("account.pseudo")}</span>
+              <input bind:value={pseudo} name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required minlength="3" maxlength="20" />
+            </label>
+            <label class="field">
+              <span>{t("account.password")}</span>
+              <input bind:value={password} name="password" type="password" autocomplete={creating ? "new-password" : "current-password"} required minlength={PASSWORD_MIN} />
+            </label>
+          </div>
+          {#if note}<p class="note" role="alert">{note}</p>{/if}
+          <div class="buttons">
+            <Button type="submit" variant="primary" value="in" busy={busy && !creating}>{t("account.sign_in")}</Button>
+            <Button type="submit" variant="outline" value="up" busy={busy && creating}>{t("account.sign_up")}</Button>
+          </div>
+          <p class="muted small">{t("account.rules", { n: PASSWORD_MIN })}</p>
+        </form>
+      {:else}
+        <p class="muted">{t("account.local_only")} {t("account.unavailable")}</p>
+      {/if}
+    </section>
 
-  <section class="block" aria-labelledby="settings-title">
-    <h2 id="settings-title" class="section-title">{t("settings.title")}</h2>
-    <ul class="rows">
-      <li>
-        <button class="row" type="button" onclick={() => (languages = true)}>
-          <Globe size={20} strokeWidth={2.25} aria-hidden="true" />
-          <span class="label">{t("lang.title")}</span>
-          <span class="value">{langName()}</span>
-          <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
-        </button>
-      </li>
-      <li class="row static">
-        <span class="label">{t("settings.theme")}</span>
-        <div class="segmented" role="radiogroup" aria-label={t("settings.theme")}>
-          {#each themes as theme (theme.id)}
-            <button type="button" role="radio" aria-checked={appearance.theme === theme.id} class:on={appearance.theme === theme.id} onclick={() => setTheme(theme.id)}>{theme.label}</button>
-          {/each}
-        </div>
-      </li>
-    </ul>
-  </section>
+    <section class="block" aria-labelledby="settings-title">
+      <h2 id="settings-title" class="section-title">{t("settings.title")}</h2>
+      <ul class="rows">
+        <li>
+          <button class="row" type="button" onclick={() => (languages = true)}>
+            <Globe size={20} strokeWidth={2.25} aria-hidden="true" />
+            <span class="label">{t("lang.title")}</span>
+            <span class="value">{langName()}</span>
+            <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
+          </button>
+        </li>
+        <li class="row static">
+          <span class="label">{t("settings.theme")}</span>
+          <div class="segmented" role="radiogroup" aria-label={t("settings.theme")}>
+            {#each themes as theme (theme.id)}
+              <button type="button" role="radio" aria-checked={appearance.theme === theme.id} class:on={appearance.theme === theme.id} onclick={() => setTheme(theme.id)}>{theme.label}</button>
+            {/each}
+          </div>
+        </li>
+      </ul>
+    </section>
 
-  <section class="block" aria-label={t("nav.help")}>
-    <ul class="rows">
-      <li>
-        <a class="row" href={href("help")}>
-          <CircleHelp size={20} strokeWidth={2.25} aria-hidden="true" />
-          <span class="label">{t("nav.help")}</span>
-          <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
-        </a>
-      </li>
-      <li>
-        <a class="row" href={href("archive")}>
-          <CalendarDays size={20} strokeWidth={2.25} aria-hidden="true" />
-          <span class="label">{t("past.title")}</span>
-          <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
-        </a>
-      </li>
-      <li>
-        <a class="row" href={href("atelier")}>
-          <Brush size={20} strokeWidth={2.25} aria-hidden="true" />
-          <span class="label">{t("atelier.title")}</span>
-          <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
-        </a>
-      </li>
-      <li>
-        <a class="row" href="https://github.com/jonathan8520/duckdle" target="_blank" rel="noopener">
-          <CodeXml size={20} strokeWidth={2.25} aria-hidden="true" />
-          <span class="label">{t("settings.source")}</span>
-          <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
-        </a>
-      </li>
-    </ul>
-  </section>
+    <section class="block" aria-label={t("nav.help")}>
+      <ul class="rows">
+        <li>
+          <a class="row" href={href("help")}>
+            <CircleHelp size={20} strokeWidth={2.25} aria-hidden="true" />
+            <span class="label">{t("nav.help")}</span>
+            <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
+          </a>
+        </li>
+        <li>
+          <a class="row" href={href("archive")}>
+            <CalendarDays size={20} strokeWidth={2.25} aria-hidden="true" />
+            <span class="label">{t("past.title")}</span>
+            <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
+          </a>
+        </li>
+        <li>
+          <a class="row" href={href("atelier")}>
+            <Brush size={20} strokeWidth={2.25} aria-hidden="true" />
+            <span class="label">{t("atelier.title")}</span>
+            <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
+          </a>
+        </li>
+        <li>
+          <a class="row" href="https://github.com/jonathan8520/duckdle" target="_blank" rel="noopener">
+            <CodeXml size={20} strokeWidth={2.25} aria-hidden="true" />
+            <span class="label">{t("settings.source")}</span>
+            <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
+          </a>
+        </li>
+      </ul>
+    </section>
+  </div>
 </div>
 
 <LanguageSheet bind:open={languages} />
@@ -226,6 +230,45 @@
   }
   .block {
     margin-top: 28px;
+  }
+  /* Grand écran : toute la largeur de la page, le compte d'un côté, les réglages et les
+     liens de l'autre. */
+  @media (min-width: 760px) {
+    .page {
+      max-width: calc(var(--page-max) + 2 * var(--gutter));
+    }
+    .board {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      grid-template-rows: auto 1fr;
+      column-gap: 48px;
+      align-items: start;
+    }
+    .block {
+      min-width: 0;
+    }
+    .account {
+      grid-row: span 2;
+      container-type: inline-size;
+    }
+    /* Même filet d'encre sous les deux titres, à la même hauteur. */
+    .account .section-title {
+      padding-bottom: 12px;
+      border-bottom: var(--line) solid var(--ink);
+      margin-bottom: 14px;
+    }
+    .pitch,
+    .muted {
+      max-width: 52ch;
+    }
+  }
+  /* Pseudo et mot de passe côte à côte dès que le bloc du compte est assez large. */
+  @container (min-width: 520px) {
+    .fields {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 16px;
+    }
   }
   .section-title {
     margin-bottom: 12px;
@@ -265,10 +308,15 @@
   }
   .sync {
     display: flex;
-    align-items: center;
+    align-items: flex-start;
     gap: 6px;
     color: var(--ink-2);
     font-size: 14px;
+  }
+  /* L'icône garde sa taille, alignée sur la première ligne, même quand le texte en prend plusieurs. */
+  .sync > :global(svg) {
+    flex: none;
+    margin-top: 3px;
   }
   .icon {
     display: grid;
@@ -297,6 +345,24 @@
     flex-wrap: wrap;
     gap: 10px;
     margin-top: 14px;
+  }
+  /* Supprimer le compte : un simple lien sous la déconnexion, à l'écart sans attirer l'œil. */
+  .delete {
+    display: block;
+    min-height: 44px;
+    margin-top: 6px;
+    padding: 0;
+    color: var(--ink-2);
+    font-weight: 700;
+    font-size: 14px;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+  @media (hover: hover) {
+    .delete:hover {
+      color: var(--red);
+    }
   }
   .form {
     margin-top: 14px;
