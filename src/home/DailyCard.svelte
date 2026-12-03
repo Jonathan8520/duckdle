@@ -176,4 +176,23 @@
       font-size: 18px;
     }
   }
+  /* Téléphone couché : le défi doit tenir avec son bouton au-dessus de la barre d'onglets. */
+  @media (min-width: 720px) and (max-height: 520px) {
+    .poster {
+      min-height: 0;
+    }
+    .body {
+      gap: 12px;
+      padding: 16px 20px;
+    }
+    .head {
+      gap: 8px;
+    }
+    .n {
+      font-size: 64px;
+    }
+    .pre {
+      font-size: 26px;
+    }
+  }
 </style>

@@ -6,6 +6,7 @@
   import Avatar from "../ui/Avatar.svelte";
   import type { People } from "../lib/data.svelte";
   import { t } from "../lib/i18n.svelte";
+  import { splitName } from "../lib/names";
 
   interface Props {
     artists: string[];
@@ -22,11 +23,10 @@
   }
   let { artists, people, used, answer, guess, disabled, showKeys, pressed = null, onguess }: Props = $props();
 
-  // « Carl Barks » : prénom discret, nom en gras. Les coupures restent les mêmes partout.
-  function split(name: string): [string, string] {
-    const words = name.trim().split(/\s+/);
-    if (words.length < 2) return ["", name];
-    return [words[0], words.slice(1).join(" ")];
+  // Longueurs utiles pour que le texte tienne dans la tuile (voir .first et .last).
+  function fit(first: string, last: string): string {
+    const longest = Math.max(...last.split(" ").map((word) => word.length));
+    return `--n-first: ${Math.max(first.length, 1)}; --n-last: ${last.length}; --n-word: ${longest}`;
   }
 </script>
 
@@ -36,7 +36,7 @@
     {@const right = answer === code}
     {@const wrong = answer !== null && guess === code && guess !== answer}
     {@const past = used[code] && !right ? used[code] : null}
-    {@const [first, last] = split(artist?.name || code)}
+    {@const [first, last] = splitName(artist?.name || code)}
     <button
       type="button"
       class="tile"
@@ -65,7 +65,7 @@
           <Avatar {artist} />
         {/if}
       </span>
-      <span class="name">
+      <span class="name" class:long={last.includes(" ") && last.length > 10} style={fit(first, last)}>
         {#if first}<span class="first">{first}</span>{/if}
         <span class="last">{last}</span>
       </span>
@@ -113,6 +113,8 @@
     -webkit-user-select: none;
     user-select: none;
     overflow: hidden;
+    /* Les noms se règlent sur la largeur de la tuile (unités cqi). */
+    container-type: inline-size;
   }
   .tile:not(:disabled):active,
   .tile.pressed {
@@ -165,14 +167,31 @@
     text-overflow: ellipsis;
     white-space: nowrap;
   }
+  /* Un nom trop long pour la tuile rapetisse un peu plutôt que d'être coupé. */
   .first {
-    font-size: var(--fs-first);
+    font-size: max(10.5px, min(var(--fs-first), 100cqi / (var(--n-first) * 0.55)));
     font-weight: 500;
     color: var(--ink-2);
   }
   .last {
-    font-size: var(--fs-last);
+    font-size: max(11.5px, min(var(--fs-last), 100cqi / (var(--n-last) * 0.6)));
     font-weight: 800;
+  }
+  /* Nom de famille en plusieurs mots (« Ferioli Pelaez ») dans une tuile étroite : il passe
+     sur deux lignes, à la place du prénom, qui reste lu par les lecteurs d'écran. */
+  @container (max-width: 140px) {
+    .long .first {
+      position: absolute;
+      width: 1px;
+      height: 1px;
+      overflow: hidden;
+      clip-path: inset(50%);
+    }
+    .long .last {
+      font-size: max(11.5px, min(var(--fs-last), 100cqi / (var(--n-word) * 0.6)));
+      white-space: normal;
+      text-wrap: balance;
+    }
   }
   .mark {
     display: grid;
@@ -308,8 +327,8 @@
     }
   }
   @media (max-width: 359px) {
-    .last {
-      font-size: 13.5px;
+    .tile {
+      --fs-last: 13.5px;
     }
   }
   @media (prefers-reduced-motion: reduce) {

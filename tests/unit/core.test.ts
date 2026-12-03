@@ -4,6 +4,7 @@ import { scoreFor, BONUS_MS } from "../../src/lib/engine.svelte";
 import { decodeChallenge, encodeChallenge } from "../../src/lib/challenge";
 import { addDays, daysBetween, isDayKey, previousDay, secondsUntilMidnight } from "../../src/lib/dates";
 import * as store from "../../src/lib/store";
+import { splitName } from "../../src/lib/names";
 import type { RoundResult } from "../../src/lib/store";
 
 describe("score d'une case", () => {
@@ -118,5 +119,20 @@ describe("progression", () => {
     expect(store.dailyStreak("2026-12-02", previousDay)).toBe(3);
     expect(store.dailyStreak("2026-12-05", previousDay)).toBe(0);
     expect(store.bestStreak(previousDay)).toBe(3);
+  });
+});
+
+describe("noms sur les tuiles", () => {
+  it("coupe le prénom et le nom comme on les cite", () => {
+    expect(splitName("Carl Barks")).toEqual(["Carl", "Barks"]);
+    expect(splitName("Vicar")).toEqual(["", "Vicar"]);
+    expect(splitName("Massimo De Vita")).toEqual(["Massimo", "De Vita"]);
+    expect(splitName("Pier Lorenzo De Vita")).toEqual(["Pier Lorenzo", "De Vita"]);
+    expect(splitName("Robert van der Kroft")).toEqual(["Robert", "van der Kroft"]);
+    expect(splitName("Giovan Battista Carpi")).toEqual(["Giovan Battista", "Carpi"]);
+    expect(splitName("Euclides K. Miyaura")).toEqual(["Euclides K.", "Miyaura"]);
+    expect(splitName("Cèsar Ferioli Pelaez")).toEqual(["Cèsar", "Ferioli Pelaez"]);
+    expect(splitName("José Maria Millet Lopez")).toEqual(["José Maria", "Millet Lopez"]);
+    expect(splitName("Paulo Renato da Costa Noely")).toEqual(["Paulo Renato", "da Costa Noely"]);
   });
 });
