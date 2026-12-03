@@ -51,8 +51,14 @@ TABLES: dict[str, tuple[str, ...]] = {
     "inducks_storyreference": ("fromstorycode", "tostorycode", "referencereasonid"),
     "inducks_referencereason": ("referencereasonid", "referencereasontext"),
     "inducks_storysubseries": ("storycode", "subseriescode"),
+    "inducks_subseries": ("subseriescode", "subseriescategory"),
     "inducks_issue": ("issuecode", "publicationcode", "oldestdate"),
     "inducks_publication": ("publicationcode", "countrycode"),
+    # Personnages principaux de chaque histoire, univers de chaque personnage, et personnages
+    # présents dans chaque version : de quoi ne garder que les Canards et les Souris.
+    "inducks_herocharacter": ("storycode", "charactercode"),
+    "inducks_ucrelation": ("universecode", "charactercode"),
+    "inducks_appearance": ("storyversioncode", "charactercode", "doubt"),
 }
 
 # Noms alternatifs déjà vus pour certaines colonnes.
@@ -86,10 +92,41 @@ ORIGINAL_ART_NOTE = re.compile(r"\borg\.(?:art|ink|pencils?)\s*:", re.I)
 # « [game] », « [comm-fr;Jeu] », « [jeu du texte codé] »… dans le commentaire de parution,
 # ou « Game, first panel cut » dans ses changements.
 GAME_ENTRY = re.compile(r"\[(?:[^\]]*;)?\s*(?:game|puzzle|quiz|jeu|gioco|spiel)\b|^game\b", re.I)
-GAME_SUBSERIES = {"Order the panels"}
+# Sous-séries de jeux et de pages éducatives : toute la catégorie « Games » d'Inducks (cases
+# à remettre dans l'ordre, labyrinthes, différences…), plus les devinettes, quiz et énigmes
+# à résoudre rangées ailleurs (« Lost 't op », « Proverbio quiz », « Donald speaks English »…).
+GAME_SUBSERIES = frozenset({
+    "Order the panels", "Riddle", "Puzzling story", "Quiz", "Lost 't op", "Sul Dufneus lost 't op",
+    "Proverbio quiz", "Paperi Enigmistici", "Colles", "Farfelucolles", "Montre", "DSE", "Donald's quiz",
+})
+GAME_CATEGORY = "Games"
+# Titres de pages-jeux qui échappent aux sous-séries (titre replié : minuscules, sans accents).
+GAME_TITLE = re.compile(
+    r"^\W*(?:mickey[- ]?)?enigm(?:e|es|ette|ettes|i|a poliziesco)\b|lost ?'?t op|resoudre l'enigme"
+    r"|resous cette enigme|speaks english|proverbio quiz|disney giochi|r(?:ae|a)tsel ?comic|\bquiz n"
+)
+# Productions qui ne sont pas des bandes dessinées à reconnaître : Disney Giochi (magazine de
+# jeux), pages illustrées de Good Housekeeping, jeux de Mickey Parade Géant.
+NOT_COMICS = ("IC DGIO", "W GH", "F MPG")
 # Histoires rangées par Inducks sous l'en-tête « Q » : « Non-Disney and/or non-comics »
 # (séries non Disney parues dans des revues Disney, comme Mopsi Giso e Leo ou Angelino).
 NON_DISNEY_HEADER = re.compile(r"^Q(?:\s|$)")
+# Univers du jeu : les Canards (Donald, Picsou, Fantomiald…) et les Souris (Mickey, Dingo,
+# Pluto…), séries dérivées comprises. Tout le reste est écarté, même publié par Disney :
+# Winnie l'ourson, José Carioca, Scamp, Grand Loup, Zorro, bébés Disney, adaptations de films…
+DUCK_UNIVERSES = frozenset({"Ducks", "DuckTales", "Paperino Paperotto", "Duckies"})
+MOUSE_UNIVERSES = frozenset({"Mice", "X-Mickey", "Minnie & Daisy Best Friends Forever", "Goof Troop"})
+# Personnages rattachés aux Canards ou aux Souris par Inducks mais venus d'ailleurs : ils ne
+# suffisent pas à faire entrer une histoire dans le jeu (Gus et Jaq de Cendrillon, le Père
+# Noël, les invités brésiliens de José Carioca…). Avec Donald ou Mickey, l'histoire reste.
+GUEST_CHARACTERS = frozenset({
+    "Gus from GJ", "Jaq", "Santa Claus", "Sinterklaas", "Zwarte Piet", "Evil dwarfs", "Il Mago Burlone",
+    "Mago Basilisco", "Louie the Mountain Lion", "Figaro", "Cleo", "Homer", "Superomão", "Saci-Pererê",
+    "Leonardo da Vinci", "Alienigenas", "Alien thieves", "X-1, X-2 e X-3", "X-8", "Acacio", "Alfabeta",
+    "Belé", "James Bongo", "Pelé",
+})
+# Codes de héros qui ne désignent pas un personnage (« -- » : pas de héros principal).
+NO_HERO = frozenset({"--", "?", ""})
 # Commentaire d'histoire qui annonce un redessin d'une autre histoire.
 REDRAWN_STORY = re.compile(r"\bredraw|\bredrawn|re-drawn|\bremake\b|\btraced\b|\bswipe", re.I)
 
@@ -139,9 +176,12 @@ RECENT_YEARS = 20
 DAILY_DAYS_AHEAD = 35
 LAUNCH_DATE = dt.date(2026, 10, 9)
 
+# Époques, d'après l'année de première publication de l'histoire.
+ERAS = {"classiques": (None, 1979), "annees-80-90": (1980, 1999), "modernes": (2000, None)}
+
 # Rotation des défis du jour, du lundi au dimanche.
 # Les jours déjà publiés gardent leur mode : seule la suite du calendrier suit cette rotation.
-DAILY_ROTATION = ("francais", "it", "us", "egmont", "tous", "fr", "debutant")
+DAILY_ROTATION = ("canards", "it", "classiques", "egmont", "souris", "modernes", "debutant")
 
 
 @dataclass
@@ -149,7 +189,8 @@ class Mode:
     id: str
     name: str
     blurb: str
-    # selection, country (nationalité), production (code d'histoire) ou kiosk (pays de publication)
+    # selection, universe (Canards, Souris), era (époque), country (nationalité),
+    # production (code d'histoire) ou kiosk (pays de publication)
     kind: str = "selection"
     countries: tuple[str, ...] = ()
     items: list[dict] = field(default_factory=list)
@@ -435,6 +476,66 @@ def usable_artist(persons: dict[str, dict], code: str) -> bool:
     return bool(name) and "?" not in name and not COLLECTIVE.search(fold(name))
 
 
+@dataclass
+class Universe:
+    """Univers de chaque personnage, et personnages de chaque histoire et de chaque version."""
+
+    of_character: dict[str, frozenset[str]]
+    heroes: dict[str, list[str]]
+    appearances: dict[str, list[str]]
+
+
+def index_universe(data: dict[str, list[dict]], needed_versions: set[str]) -> Universe:
+    of_character: dict[str, set[str]] = defaultdict(set)
+    for row in data["inducks_ucrelation"]:
+        of_character[row["charactercode"]].add(row["universecode"])
+    heroes: dict[str, list[str]] = defaultdict(list)
+    for row in data["inducks_herocharacter"]:
+        if row["charactercode"] not in NO_HERO:
+            heroes[row["storycode"]].append(row["charactercode"])
+    appearances: dict[str, list[str]] = defaultdict(list)
+    for row in data["inducks_appearance"]:
+        if row["storyversioncode"] in needed_versions and row["doubt"] != "Y":
+            appearances[row["storyversioncode"]].append(row["charactercode"])
+    return Universe({c: frozenset(u) for c, u in of_character.items()}, heroes, appearances)
+
+
+def story_universe(universe: Universe, storycode: str, svc: str) -> str | None:
+    """« d » (Canards), « m » (Souris), « dm » (les deux) ou None (hors du jeu).
+
+    Les héros de l'histoire décident. Sans héros reconnu (« -- », duos comme « D+D »), ce sont
+    les personnages présents : il faut au moins autant de Canards et de Souris que de
+    personnages d'autres univers (Bambi, Robin des Bois, Chip et Dale seuls…).
+    """
+
+    def tag(code: str) -> str:
+        if code in GUEST_CHARACTERS:
+            return ""
+        found = universe.of_character.get(code, frozenset())
+        duck = bool(found & DUCK_UNIVERSES)
+        mouse = bool(found & MOUSE_UNIVERSES)
+        if duck or mouse:
+            return ("d" if duck else "") + ("m" if mouse else "")
+        # Personnage d'un autre univers ; « misc » seul ne dit rien.
+        return "x" if found - {"misc"} else ""
+
+    def combine(tags: list[str]) -> str:
+        return ("d" if any("d" in t for t in tags) else "") + ("m" if any("m" in t for t in tags) else "")
+
+    hero_tags = [tag(code) for code in universe.heroes.get(storycode, [])]
+    inside = [t for t in hero_tags if t and t != "x"]
+    if inside:
+        return combine(inside)
+    if hero_tags and all(t == "x" for t in hero_tags):
+        return None
+    present = [tag(code) for code in universe.appearances.get(svc, [])]
+    good = [t for t in present if t and t != "x"]
+    other = sum(t == "x" for t in present)
+    if good and len(good) >= other:
+        return combine(good)
+    return None
+
+
 def pick_items(
     data: dict[str, list[dict]],
     scans: dict[str, tuple[str, str]],
@@ -444,6 +545,7 @@ def pick_items(
     credits: Credits,
     persons: dict[str, dict],
     excluded: dict[str, set[str]],
+    universe: Universe | None = None,
 ) -> list[dict]:
     """Un item par histoire, de la main d'un seul dessinateur, en privilégiant un scan français."""
 
@@ -452,7 +554,10 @@ def pick_items(
         # inconnu compte comme celui d'un autre.
         return any((credits.art_of_source.get(source) or {"?"}) - {artist} for source in credits.borrows.get(storycode, ()))
 
-    game_stories = {row["storycode"] for row in data["inducks_storysubseries"] if row["subseriescode"] in GAME_SUBSERIES}
+    game_series = GAME_SUBSERIES | {
+        row["subseriescode"] for row in data["inducks_subseries"] if row["subseriescategory"] == GAME_CATEGORY
+    }
+    game_stories = {row["storycode"] for row in data["inducks_storysubseries"] if row["subseriescode"] in game_series}
     redrawn_stories = {row["storycode"] for row in data["inducks_story"] if REDRAWN_STORY.search(row["storycomment"])}
     non_disney = {row["storycode"] for row in data["inducks_story"] if NON_DISNEY_HEADER.match(row["storyheadercode"])}
     stories = {row["storycode"]: row for row in data["inducks_story"]}
@@ -475,8 +580,17 @@ def pick_items(
         if storycode in non_disney:
             excluded["histoire non Disney (en-tête Q d'Inducks)"].add(storycode)
             continue
+        world = story_universe(universe, storycode, svc) if universe else "d"
+        if not world:
+            excluded["hors des univers Canards et Souris (Winnie, Zorro, films…)"].add(storycode)
+            continue
         if storycode in game_stories:
-            excluded["jeu (cases à remettre dans l'ordre…)"].add(storycode)
+            excluded["jeu (cases à remettre dans l'ordre, devinette, quiz…)"].add(storycode)
+            continue
+        story = stories.get(storycode, {})
+        titles = (story.get("title", ""), entries.french_titles.get(storycode, ""), entry["title"])
+        if storycode.startswith(NOT_COMICS) or any(GAME_TITLE.search(fold(title)) for title in titles):
+            excluded["page de jeux ou pas une bande dessinée (titre, production)"].add(storycode)
             continue
         if storycode in redrawn_stories:
             excluded["redessin d'une autre histoire (commentaire)"].add(storycode)
@@ -489,7 +603,6 @@ def pick_items(
         rank = (0 if french else 1, 0 if svc.startswith(storycode) else 1, url)
         if storycode in best and best[storycode][0] <= rank:
             continue
-        story = stories.get(storycode, {})
         best[storycode] = (
             rank,
             {
@@ -502,6 +615,7 @@ def pick_items(
                 "year": year_of(story.get("firstpublicationdate", "")),
                 "issue": entry["issuecode"],
                 "lang": entry["languagecode"],
+                "universe": world,
             },
         )
     items = [item for _, item in best.values()]
@@ -587,6 +701,11 @@ def build_modes(
             "Débutant",
             "Les grands noms aux styles bien reconnaissables, pour se faire l'œil.",
         ),
+        "canards": Mode("canards", "Canards", "Donald, Picsou, les neveux et toute la famille Duck.", kind="universe"),
+        "souris": Mode("souris", "Souris", "Mickey, Minnie, Dingo, Pluto et leurs amis.", kind="universe"),
+        "classiques": Mode("classiques", "Avant 1980", "Les histoires parues avant 1980.", kind="era"),
+        "annees-80-90": Mode("annees-80-90", "1980 à 1999", "Les histoires parues de 1980 à 1999.", kind="era"),
+        "modernes": Mode("modernes", "Depuis 2000", "Les histoires parues depuis 2000.", kind="era"),
     }
 
     def fill(mode: Mode, keep, **kwargs) -> None:
@@ -617,6 +736,16 @@ def build_modes(
     # Les codes d'histoire « D » sont ceux des productions Egmont (Danemark).
     fill(modes["egmont"], lambda item: item["story"].startswith("D "))
     fill(modes["tous"], lambda item: True)
+    # Univers : une histoire où Canards et Souris se croisent n'entre dans aucun des deux.
+    fill(modes["canards"], lambda item: item.get("universe") == "d")
+    fill(modes["souris"], lambda item: item.get("universe") == "m")
+    for era_id, (start, end) in ERAS.items():
+        fill(
+            modes[era_id],
+            lambda item, start=start, end=end: bool(item["year"])
+            and (start is None or item["year"] >= start)
+            and (end is None or item["year"] <= end),
+        )
 
     for kiosk_id, kiosk_countries in KIOSKS.items():
         published = set().union(*(recent_stories.get(c, set()) for c in kiosk_countries))
@@ -713,8 +842,9 @@ def build(data: dict[str, list[dict]], today: dt.date, archived_stories: frozens
     # 3. Un seul dessinateur, sans doute sur l'attribution, et de sa main.
     credits = index_credits(data, versions, {row["storyversioncode"] for row in entries.scanned.values()})
     persons = {row["personcode"]: row for row in data["inducks_person"]}
-    # 4. Un item par histoire, en privilégiant un scan d'édition française.
-    items = pick_items(data, scans, entries, versions, page_layout, credits, persons, excluded)
+    # 4. Un item par histoire des univers Canards et Souris, en privilégiant un scan d'édition française.
+    universe = index_universe(data, {row["storyversioncode"] for row in entries.scanned.values()})
+    items = pick_items(data, scans, entries, versions, page_layout, credits, persons, excluded, universe)
     by_artist: dict[str, list[dict]] = defaultdict(list)
     for item in items:
         by_artist[item["artist"]].append(item)
@@ -753,7 +883,10 @@ def weighted_sample(rng: random.Random, codes: list[str], weights: list[float], 
     return chosen
 
 
-def daily_game(mode: Mode, day: dt.date) -> dict:
+def daily_game(mode: Mode, day: dt.date, avoid: set[str] | frozenset[str] = frozenset(), pinned: dict[str, str] | None = None) -> dict:
+    """avoid : cases déjà prévues un autre jour (on n'y revient qu'à court de cases).
+    pinned : réponse publiée des cases des jours déjà parus. Une case réattribuée depuis par
+    Inducks n'est jamais reprise : l'archive garde son ancienne réponse, le défi serait faux."""
     # Graine historique (ancien nom du jeu) : la changer referait tous les défis à venir.
     rng = random.Random(f"coup-de-patte/{day.isoformat()}/{mode.id}")
     artists = weighted_sample(rng, mode.artists, mode.weights, ARTISTS_PER_GAME)
@@ -761,7 +894,13 @@ def daily_game(mode: Mode, day: dt.date) -> dict:
     by_artist: dict[str, list[dict]] = defaultdict(list)
     for item in mode.items:
         by_artist[item["artist"]].append(item)
-    rounds = [rng.choice(sorted(by_artist[a], key=lambda i: i["id"]))["id"] for a in answers]
+    pinned = pinned or {}
+    rounds = []
+    for a in answers:
+        pool = sorted(by_artist[a], key=lambda i: i["id"])
+        safe = [i for i in pool if pinned.get(i["id"], a) == a]
+        fresh = [i for i in safe if i["id"] not in avoid]
+        rounds.append(rng.choice(fresh or safe or pool)["id"])
     return {"mode": mode.id, "artists": sorted(artists), "rounds": rounds}
 
 
@@ -778,20 +917,35 @@ def broken_game(game: dict, eligible: dict[str, str]) -> bool:
     return any(a not in game["artists"] for a in answers) or len(set(answers)) != len(answers)
 
 
-def extend_daily(previous: dict, modes: dict[str, Mode], today: dt.date, eligible: dict[str, str] | None = None) -> dict:
+def extend_daily(
+    previous: dict,
+    modes: dict[str, Mode],
+    today: dt.date,
+    eligible: dict[str, str] | None = None,
+    pinned: dict[str, str] | None = None,
+    reschedule: bool = False,
+) -> dict:
     """Ajoute les jours manquants sans toucher aux jours déjà joués.
+
+    reschedule : refait tous les jours pas encore publiés (après un changement de rotation).
 
     Un jour à venir qu'on ne pourrait plus gagner (case écartée, scan retiré, dessin
     réattribué) est refait : personne ne l'a encore vu. Les jours passés, aujourd'hui et
-    demain ne bougent jamais.
+    demain ne bougent jamais. pinned : réponse publiée de chaque case des jours parus.
     """
     days = dict(previous.get("days", {}))
+    if reschedule:
+        days = {key: game for key, game in days.items() if dt.date.fromisoformat(key) <= frozen_until(today)}
+
+    def scheduled(except_key: str) -> set[str]:
+        return {i for key, game in days.items() if key != except_key for i in game["rounds"]}
+
     if eligible:
         for key, game in list(days.items()):
             day = dt.date.fromisoformat(key)
             if day > frozen_until(today) and broken_game(game, eligible):
                 mode = modes.get(game["mode"]) or modes.get(DAILY_ROTATION[day.weekday()]) or next(iter(modes.values()))
-                days[key] = daily_game(mode, day)
+                days[key] = daily_game(mode, day, scheduled(key), pinned)
                 log.info("Défi du %s refait : une de ses cases n'est plus jouable telle quelle", key)
     first = min(LAUNCH_DATE, today)
     day = first
@@ -800,7 +954,7 @@ def extend_daily(previous: dict, modes: dict[str, Mode], today: dt.date, eligibl
         if key not in days:
             mode_id = DAILY_ROTATION[day.weekday()]
             mode = modes.get(mode_id) or next(iter(modes.values()))
-            days[key] = daily_game(mode, day)
+            days[key] = daily_game(mode, day, scheduled(key), pinned)
         day += dt.timedelta(days=1)
     return {"launch": LAUNCH_DATE.isoformat(), "days": dict(sorted(days.items()))}
 
@@ -834,20 +988,29 @@ def write_outputs(
     titles: dict[str, dict[str, str]] | None = None,
     recent_from: int | None = None,
     eligible: dict[str, str] | None = None,
+    reschedule: bool = False,
 ) -> None:
     daily_path = out / "daily.json"
     previous = json.loads(daily_path.read_text(encoding="utf-8")) if daily_path.exists() else {}
-
-    # Les défis déjà publiés doivent rester jouables : leurs cases restent dans l'archive,
-    # même si elles ont quitté les modes depuis.
-    daily = extend_daily(previous, modes, today, eligible)
-    needed = {i for game in daily["days"].values() for i in game["rounds"]}
-
-    all_items = {item["id"]: item for mode in modes.values() for item in mode.items}
     old_items = {}
     old_path = out / "archive.json"
     if old_path.exists():
         old_items = {row[0]: row for row in json.loads(old_path.read_text(encoding="utf-8"))["items"]}
+    # Réponse publiée des cases des jours déjà parus : elle ne changera plus.
+    pinned = {
+        item_id: old_items[item_id][2]
+        for key, game in previous.get("days", {}).items()
+        if dt.date.fromisoformat(key) <= frozen_until(today)
+        for item_id in game["rounds"]
+        if item_id in old_items
+    }
+
+    # Les défis déjà publiés doivent rester jouables : leurs cases restent dans l'archive,
+    # même si elles ont quitté les modes depuis.
+    daily = extend_daily(previous, modes, today, eligible, pinned, reschedule)
+    needed = {i for game in daily["days"].values() for i in game["rounds"]}
+
+    all_items = {item["id"]: item for mode in modes.values() for item in mode.items}
     # Les cases des jours déjà publiés gardent leur ligne telle quelle : si Inducks réattribue
     # une case, la réponse d'un défi déjà joué (ou en cours) ne doit pas changer.
     frozen = {
@@ -948,6 +1111,7 @@ def main(argv: Iterable[str] | None = None) -> int:
     parser.add_argument("--today", type=dt.date.fromisoformat, default=dt.datetime.now(dt.timezone.utc).date())
     parser.add_argument("--source", default="https://inducks.org/inducks/isv.tgz")
     parser.add_argument("--force", action="store_true", help="publier même si le jeu rétrécit beaucoup d'un coup")
+    parser.add_argument("--reschedule", action="store_true", help="refaire les défis pas encore publiés (nouvelle rotation)")
     args = parser.parse_args(list(argv) if argv is not None else None)
 
     logging.basicConfig(level=logging.INFO, format="%(message)s", stream=sys.stdout)
@@ -963,7 +1127,9 @@ def main(argv: Iterable[str] | None = None) -> int:
     if drop and not args.force:
         log.error("Le jeu rétrécit d'un coup (%s) : export incomplet ? On garde les données précédentes (--force pour passer outre).", drop)
         return 1
-    write_outputs(args.out, result.artists, result.modes, args.today, args.source, result.titles, result.recent_from, result.eligible)
+    write_outputs(
+        args.out, result.artists, result.modes, args.today, args.source, result.titles, result.recent_from, result.eligible, args.reschedule
+    )
     return 0
 
 

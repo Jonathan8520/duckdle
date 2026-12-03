@@ -72,7 +72,7 @@ def make_archive(path: Path, traced: frozenset[str] = frozenset(), reassigned: d
         ["X 11", "U U1-0", "9"],
         ["X 13", "I I0-1", "77"],
     ]
-    subseries = [["X 10", "Order the panels"]]
+    subseries = [["X 10", "Order the panels"], ["X 19", "Maze"]]
     for svc, artists, cover, public, comment, changes, storycomment, issue in (
         ("X 1A", ["U1", "U2"], "0", "Y", "", "", "", "fr/PM 500"),
         ("X 2A", ["U1"], "1", "Y", "", "", "", "fr/PM 500"),
@@ -89,9 +89,17 @@ def make_archive(path: Path, traced: frozenset[str] = frozenset(), reassigned: d
         ("X 13A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
         ("X 14A", ["U1"], "0", "Y", "[pg;1] [org.art:TeA]", "", "", "fr/PM 500"),
         ("X 15A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
+        ("X 16A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
+        ("X 17A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
+        ("X 18A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
+        ("X 19A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
+        ("X 20A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
+        ("X 21A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
+        ("IC DGIO 3A", ["U1"], "0", "Y", "", "", "", "fr/PM 500"),
     ):
         storycode = svc[:-1]
-        stories.append([storycode, "Piège", "1960", storycomment, "Q" if svc == "X 15A" else "X"])
+        title = "Mickey-énigme" if svc == "X 20A" else "Piège"
+        stories.append([storycode, title, "1960", storycomment, "Q" if svc == "X 15A" else "X"])
         # Une couverture : version de genre « c » (cover) et non « n ».
         kind = "c" if cover == "1" else "n"
         versions.append([svc, storycode, kind, "0" if svc == "X 5A" else "10", "1" if svc == "X 5A" else "4"])
@@ -99,6 +107,23 @@ def make_archive(path: Path, traced: frozenset[str] = frozenset(), reassigned: d
             jobs.append([svc, artist, "a", "N"])
         entries.append([f"e{svc}", issue, svc, "fr", "Piège", "N", "N", comment, changes])
         urls.append([f"e{svc}", "webusers", "1", f"2020/01/fr_{svc}.jpg", storycode, public])
+
+    # Univers : toutes les histoires ont Donald pour héros, sauf X 16 (Winnie l'ourson),
+    # X 17 (sans héros, Bambi et Pan-Pan seulement), X 18 (sans héros, mais Donald et Daisy)
+    # et X 21 (Gus et Jaq de Cendrillon, rattachés aux Canards par Inducks, avec Lucifer).
+    heroes = [[row[0], "DD"] for row in stories if row[0] not in ("X 16", "X 17", "X 18", "X 21")]
+    heroes += [["X 16", "WTP"], ["X 17", "--"], ["X 18", "D+D"], ["X 21", "GJ"]]
+    appearances = [["X 17A", "Bambi", "N"], ["X 17A", "Thumper", "N"], ["X 18A", "DD", "N"], ["X 18A", "DA", "N"], ["X 18A", "Bambi", "N"]]
+    appearances += [["X 21A", "Gus from GJ", "N"], ["X 21A", "Jaq", "N"], ["X 21A", "Lucifer", "N"]]
+    files["inducks_herocharacter.isv"] = isv(["storycode", "charactercode", "number", "doubt"], [[*row, "0", "N"] for row in heroes])
+    files["inducks_ucrelation.isv"] = isv(
+        ["universecode", "charactercode"],
+        [
+            ["Ducks", "DD"], ["Ducks", "DA"], ["Mice", "MM"], ["Winnie the Pooh", "WTP"], ["Bambi", "Bambi"], ["Bambi", "Thumper"],
+            ["Ducks", "Gus from GJ"], ["Cinderella", "Gus from GJ"], ["Ducks", "Jaq"], ["Cinderella", "Jaq"], ["Cinderella", "Lucifer"],
+        ],
+    )
+    files["inducks_appearance.isv"] = isv(["storyversioncode", "charactercode", "number", "appearancecomment", "doubt"], [[a, c, "0", "", d] for a, c, d in appearances])
 
     # Nom complet de trois mots avec un alias officiel plus court : c'est l'alias qui s'affiche.
     persons = [[*row[:2], "Ignazio Uno Secondo", *row[3:]] if row[0] == "I1" else row for row in persons]
@@ -116,6 +141,10 @@ def make_archive(path: Path, traced: frozenset[str] = frozenset(), reassigned: d
         ["referencereasonid", "referencereasontext"], [["4", "sequel"], ["9", "remake"], ["77", "panel 3, page 9"], ["78", "plot reused"]]
     )
     files["inducks_storysubseries.isv"] = isv(["storycode", "subseriescode", "storysubseriescomment"], [[*row, ""] for row in subseries])
+    files["inducks_subseries.isv"] = isv(
+        ["subseriescode", "subseriesname", "official", "subseriescomment", "subseriescategory"],
+        [["Order the panels", "Order the panels", "Y", "", "Games"], ["Maze", "Maze", "Y", "", "Games"], ["Detective Donald", "Detective Donald", "Y", "", "Italy"]],
+    )
     files["inducks_storyversion.isv"] = isv(["storyversioncode", "storycode", "kind", "entirepages", "rowsperpage"], versions)
     files["inducks_storyjob.isv"] = isv(["storyversioncode", "personcode", "plotwritartink", "doubt"], jobs)
     files["inducks_entry.isv"] = isv(
@@ -146,8 +175,8 @@ class PipelineTest(unittest.TestCase):
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def run_pipeline(self, today: dt.date = TODAY) -> None:
-        code = bd.main(["--archive", str(self.archive), "--out", str(self.out), "--today", today.isoformat()])
+    def run_pipeline(self, today: dt.date = TODAY, extra: list[str] | None = None) -> None:
+        code = bd.main(["--archive", str(self.archive), "--out", str(self.out), "--today", today.isoformat(), *(extra or [])])
         self.assertEqual(code, 0)
 
     def read(self, name: str):
@@ -156,24 +185,31 @@ class PipelineTest(unittest.TestCase):
     def test_modes_and_filters(self) -> None:
         self.run_pipeline()
         meta = self.read("meta.json")
-        self.assertEqual({m["id"] for m in meta["modes"]}, {"us", "it", "fr", "francais", "tous"})
+        # Toutes les histoires de l'archive d'essai sont des Canards parues dans les années 1950.
+        self.assertEqual({m["id"] for m in meta["modes"]}, {"us", "it", "fr", "francais", "tous", "canards", "classiques"})
         us = self.read("mode-us.json")
         ids = {row[0] for row in us["items"]}
         self.assertEqual(len(us["artists"]), 10)
-        self.assertEqual(len(ids), 82)
-        for trap in ("X 1A", "X 2A", "X 3A", "X 4A", "X 5A", "X 6A", "X 7A", "X 8A", "X 10A", "X 12A", "X 13A", "X 14A", "X 15A"):
+        self.assertEqual(len(ids), 83)
+        traps = ("X 1A", "X 2A", "X 3A", "X 4A", "X 5A", "X 6A", "X 7A", "X 8A", "X 10A", "X 12A", "X 13A", "X 14A", "X 15A", "X 16A", "X 17A")
+        for trap in (*traps, "X 19A", "X 20A", "X 21A", "IC DGIO 3A"):
             self.assertNotIn(trap, ids)
+        # Sans héros, mais avec Donald et Daisy : l'histoire reste.
+        self.assertIn("X 18A", ids)
         # Une simple suite, ou le remake de sa propre histoire, restent de la main du dessinateur.
         self.assertIn("X 9A", ids)
         self.assertIn("X 11A", ids)
         excluded = bd.build(bd.load_tables(self.archive), TODAY).excluded
         self.assertEqual(len(excluded["dessin repris d'une histoire d'un autre dessinateur"]), 2)
         self.assertEqual(excluded["histoire non Disney (en-tête Q d'Inducks)"], {"X 15"})
+        self.assertEqual(excluded["hors des univers Canards et Souris (Winnie, Zorro, films…)"], {"X 16", "X 17", "X 21"})
+        self.assertEqual(excluded["jeu (cases à remettre dans l'ordre, devinette, quiz…)"], {"X 10", "X 19"})
+        self.assertEqual(excluded["page de jeux ou pas une bande dessinée (titre, production)"], {"X 20", "IC DGIO 3"})
         # Le scan de l'édition française est préféré, jamais le site de vignettes.
         self.assertTrue(all("/fr_" in row[3] and "thumbnails" not in row[3] for row in us["items"]))
         fr = self.read("mode-fr.json")
         self.assertTrue(all(not row[1].endswith(("-6", "-7")) for row in fr["items"]))
-        self.assertEqual(len(fr["items"]), 120)
+        self.assertEqual(len(fr["items"]), 121)
         self.assertNotIn("debutant", {m["id"] for m in self.read("meta.json")["modes"]})
         # Les Français entrent dès quatre cases ici, mais pas dans « Tous » (six cases minimum).
         francais = self.read("mode-francais.json")
@@ -223,6 +259,23 @@ class PipelineTest(unittest.TestCase):
             self.assertEqual(later[day], published)
         self.assertGreater(len(later), len(first))
 
+    def test_reschedule_keeps_published_days(self) -> None:
+        self.run_pipeline()
+        first = self.read("daily.json")["days"]
+        # Des défis à venir prévus avec une ancienne rotation : --reschedule les refait.
+        old = self.read("daily.json")
+        for key in old["days"]:
+            if key > (TODAY + dt.timedelta(days=1)).isoformat():
+                old["days"][key] = {**old["days"][key], "mode": "ancien"}
+        (self.out / "daily.json").write_text(json.dumps(old), encoding="utf-8")
+        self.run_pipeline(extra=["--reschedule"])
+        days = self.read("daily.json")["days"]
+        for key, game in first.items():
+            if key <= (TODAY + dt.timedelta(days=1)).isoformat():
+                self.assertEqual(days[key], game)
+            else:
+                self.assertNotEqual(days[key]["mode"], "ancien")
+
     def test_upcoming_daily_is_redone_when_a_panel_is_dropped(self) -> None:
         self.run_pipeline()
         first = self.read("daily.json")["days"]
@@ -270,6 +323,33 @@ class PipelineTest(unittest.TestCase):
 
 class FilterTest(unittest.TestCase):
     """Filtres sur des textes réels d'Inducks."""
+
+    def test_story_universe(self) -> None:
+        universe = bd.Universe(
+            of_character={
+                "DD": frozenset({"Ducks", "Epic Mickey"}),
+                "MM": frozenset({"Mice"}),
+                "YDD": frozenset({"Paperino Paperotto"}),
+                "JOC": frozenset({"Carioca"}),
+                "WTP": frozenset({"Winnie the Pooh"}),
+                "Humphrey Bear": frozenset({"Ducks", "misc"}),
+                "Calico": frozenset({"misc"}),
+                "Chip": frozenset({"Chip 'n' Dale Rescue Rangers", "Forest"}),
+            },
+            heroes={"A": ["DD"], "B": ["MM", "DD"], "C": ["JOC"], "D": ["WTP", "DD"], "E": [], "F": [], "G": ["YDD"], "H": ["D+D"], "I": []},
+            appearances={"Ev": ["DD", "Chip"], "Fv": ["Chip", "Calico"], "Hv": ["DD", "MM"], "Iv": ["Calico"]},
+        )
+        self.assertEqual(bd.story_universe(universe, "A", "Av"), "d")
+        self.assertEqual(bd.story_universe(universe, "B", "Bv"), "dm")
+        self.assertIsNone(bd.story_universe(universe, "C", "Cv"))
+        # Un héros des Canards suffit, même accompagné d'un autre.
+        self.assertEqual(bd.story_universe(universe, "D", "Dv"), "d")
+        self.assertEqual(bd.story_universe(universe, "E", "Ev"), "d")
+        self.assertIsNone(bd.story_universe(universe, "F", "Fv"))
+        self.assertEqual(bd.story_universe(universe, "G", "Gv"), "d")
+        self.assertEqual(bd.story_universe(universe, "H", "Hv"), "dm")
+        # Personnages sans univers connu (« misc ») : rien ne prouve qu'on est chez les Canards.
+        self.assertIsNone(bd.story_universe(universe, "I", "Iv"))
 
     def test_borrowed_art_reasons(self) -> None:
         def borrowed(text: str) -> bool:
