@@ -23,7 +23,7 @@ function serviceWorker(): Plugin {
       const extra = ["manifest.webmanifest", "icons/favicon.svg", "icons/icon-192.png"];
       // Polices : seulement l'alphabet latin de base ; les autres jeux de caractères
       // arrivent à la demande (et restent ensuite en cache).
-      const wanted = (name: string) => !name.endsWith(".map") && (!name.endsWith(".woff2") || /-latin-wght/.test(name));
+      const wanted = (name: string) => !name.endsWith(".map") && (!name.endsWith(".woff2") || /-latin-wght|duckdle-zero/.test(name));
       const files = [...Object.keys(bundle).filter(wanted), ...extra];
       const template = readFileSync(new URL("./src/sw.js", import.meta.url), "utf8");
       const source = template.replace("__VERSION__", VERSION).replace('"__SHELL__"', JSON.stringify(["./", ...files]));
