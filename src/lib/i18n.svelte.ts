@@ -73,6 +73,8 @@ function use(lang: Lang, dict: Dict): void {
   i18n.lang = lang;
   i18n.messages = dict;
   document.documentElement.lang = lang.code;
+  document.title = t("app.title");
+  document.querySelector('meta[name="description"]')?.setAttribute("content", t("app.description"));
 }
 
 export async function initI18n(): Promise<void> {

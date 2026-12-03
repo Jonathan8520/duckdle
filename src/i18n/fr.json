@@ -5,18 +5,13 @@
   "nav.skip": "Aller au contenu",
   "nav.home": "Duckdle, accueil",
   "nav.menu": "Menu",
-  "nav.stats": "Mes statistiques",
   "nav.help": "Comment jouer",
   "nav.language": "Langue",
-  "nav.account": "Mon compte",
-  "nav.account_signed_in": "Mon compte : {who}",
   "common.close": "Fermer",
   "common.cancel": "Annuler",
   "common.home": "Accueil",
   "common.back_home": "Retour à l'accueil",
   "common.play": "Jouer",
-  "common.open": "Ouvrir",
-  "common.see": "Voir",
   "common.pts": "pts",
   "common.points": {
     "one": "{n} point",
@@ -27,41 +22,17 @@
     "other": "{n} dessinateurs"
   },
   "common.untitled": "Sans titre",
-  "common.and_more": {
-    "one": "{names} et {n} autre",
-    "other": "{names} et {n} autres"
-  },
   "common.see_story": "voir l'histoire sur Inducks",
   "common.copied": "Copié dans le presse-papiers",
-  "common.copy_prompt": "Copie ce texte :",
   "common.connection_lost": "Connexion perdue",
   "common.time_hm": "{h} h {m}",
   "common.image_missing": "Image indisponible",
   "home.lede": "Une case de BD Disney s'affiche. Tu as quinze secondes pour trouver qui l'a dessinée.",
-  "home.how_rounds": "8 cases par partie",
-  "home.how_artists": "9 dessinateurs proposés",
   "home.group.start": "Pour commencer",
   "home.group.countries": "Par pays",
   "home.group.kiosks": "Au kiosque",
   "home.group.other": "Autrement",
-  "home.more_countries": {
-    "one": "Afficher l'autre pays",
-    "other": "Afficher les {n} autres pays"
-  },
-  "home.more_kiosks": {
-    "one": "Afficher l'autre kiosque",
-    "other": "Afficher les {n} autres kiosques"
-  },
-  "home.less": "Masquer",
-  "home.atelier.title": "L'atelier",
-  "home.atelier.blurb": "Feuillette les planches de chaque dessinateur pour apprendre à reconnaître son trait.",
   "home.archives.title": "Défis précédents",
-  "home.archives.blurb": "Rejoue les défis des jours passés, sans toucher à ta série.",
-  "home.archives.count": {
-    "one": "{n} défi",
-    "other": "{n} défis"
-  },
-  "home.archives.first": "Le premier arrive demain",
   "home.record": "Record : {n}",
   "home.data_date": "Données Inducks du {date}, mises à jour chaque semaine.",
   "home.credit": "Inspiré de Duckguessr, le jeu de l'équipe DucksManager. Personnages et histoires © Disney.",
@@ -77,16 +48,8 @@
   "daily.title": "Défi du jour",
   "daily.title_n": "Défi du jour n°{n}",
   "daily.preparing": "Le prochain défi se prépare. Reviens un peu plus tard.",
-  "daily.date_theme": "{date}. Thème : {mode}.",
-  "daily.rules": "Les mêmes huit cases pour tout le monde. Une seule tentative.",
   "daily.play": "Jouer le défi",
   "daily.next": "Prochain défi dans {time}",
-  "daily.streak": {
-    "one": "{n} jour d'affilée.",
-    "other": "{n} jours d'affilée."
-  },
-  "daily.interrupted": "Partie interrompue.",
-  "daily.share": "Partager",
   "daily.already": "Tu as déjà joué le défi d'aujourd'hui.",
   "daily.interrupted_long": "Partie interrompue : le défi du jour ne se joue qu'une fois.",
   "daily.not_ready": "Le défi du jour n'est pas encore prêt. Reviens un peu plus tard.",
@@ -121,14 +84,10 @@
     "other": "C'est le score à battre, sur les mêmes {n} cases et dans le même ordre."
   },
   "challenge.start": "Relever le défi",
-  "challenge.later": "Plus tard",
   "challenge.broken": "Ce lien de défi est incomplet. Demande à ton ami de le renvoyer.",
   "challenge.gone": "Les cases de ce défi ne sont plus disponibles. Lance une nouvelle partie.",
   "challenge.shared_game": "Partie partagée",
   "game.ready": "Prêt ?",
-  "game.subtitle.daily": "Défi du jour n°{n}",
-  "game.subtitle.archive": "Défi n°{n}, rejoué",
-  "game.loading": "Chargement des cases",
   "game.loading_one": "Chargement de la case",
   "game.intro": "{rounds} cases, {seconds} secondes chacune",
   "game.intro_bonus": "Réponds tant que la barre est jaune pour un bonus de rapidité.",
@@ -147,9 +106,6 @@
   "game.right": "Bien vu",
   "game.timeout": "Temps écoulé",
   "game.wrong": "Raté",
-  "game.base": "+{n}",
-  "game.speed": "+{n} rapidité",
-  "game.zero": "0 point",
   "game.it_is": "C'est bien {name}",
   "game.it_was": "C'était {name}",
   "game.next": "Case suivante",
@@ -162,7 +118,6 @@
   "game.quit_text_daily": "Le défi du jour compte dès la première case : si tu quittes, ta tentative est perdue.",
   "game.quit_confirm": "Quitter",
   "game.quit_cancel": "Continuer",
-  "game.unknown_artist": "Cette partie cite un dessinateur inconnu. Essaie un autre mode.",
   "game.mode_unavailable": "Ce mode n'est pas disponible pour le moment.",
   "stats.title": "Mes statistiques",
   "stats.empty": "Rien pour l'instant. Joue une partie et tes résultats s'afficheront ici.",
@@ -195,12 +150,10 @@
   "about.rules": "Le principe",
   "about.rules_1": "Chaque partie compte huit cases et propose neuf dessinateurs. Chaque dessinateur n'est la bonne réponse qu'une seule fois : l'un des neuf noms est donc un leurre.",
   "about.rules_2": "La case s'ouvre sur un détail puis s'élargit. La bande du haut de la planche, où se trouvent le titre et souvent les crédits, reste cachée jusqu'à ta réponse.",
-  "about.points": "Les points",
   "about.points_1": "100 points par bonne réponse.",
   "about.points_2": "Jusqu'à 100 points de bonus si tu réponds pendant que la barre est jaune, soit les 7,5 premières secondes.",
   "about.points_3": "Au clavier, les touches 1 à 9 choisissent un dessinateur et Entrée passe à la case suivante.",
   "about.modes": "Les modes",
-  "about.item": "{label} : {text}",
   "about.modes_country": "un mode par pays dès que neuf de ses dessinateurs ont assez de planches.",
   "about.modes_kiosk": "tout ce qui a paru récemment dans un pays, d'où que ça vienne.",
   "about.daily": "les mêmes cases pour tout le monde, une seule tentative, à partager ensuite.",
@@ -234,7 +187,6 @@
   "past.first": "Le premier défi est celui d'aujourd'hui : les suivants s'ajouteront ici jour après jour.",
   "past.today": "À jouer aujourd'hui",
   "past.not_played": "Pas encore joué",
-  "past.n": "n°{n}",
   "lang.title": "Langue",
   "lang.note": "Les traductions sont faites avec soin, mais une erreur peut traîner.",
   "live.online": {
@@ -244,14 +196,6 @@
   "live.games_24h": {
     "one": "{n} partie ces dernières 24 h",
     "other": "{n} parties ces dernières 24 h"
-  },
-  "daily.crowd": {
-    "one": "{n} joueur aujourd'hui, {average} en moyenne",
-    "other": "{n} joueurs aujourd'hui, {average} en moyenne"
-  },
-  "daily.crowd_before": {
-    "one": "{n} joueur l'a déjà relevé.",
-    "other": "{n} joueurs l'ont déjà relevé."
   },
   "end.crowd.title": "Les autres joueurs",
   "end.crowd.better": "Tu fais mieux que {percent} des joueurs du jour.",
@@ -270,8 +214,6 @@
   "account.local_only": "Sans compte, ta progression reste sur cet appareil.",
   "account.error": "La connexion a échoué. Réessaie plus tard.",
   "account.unavailable": "La connexion n'est pas disponible pour le moment.",
-  "account.signed_in": "Connecté : {who}",
-  "account.manage": "Gérer",
   "account.progress": {
     "one": "{n} partie jouée dans ton compte.",
     "other": "{n} parties jouées dans ton compte."
@@ -304,10 +246,6 @@
   "picture.prev": "Planche précédente",
   "picture.next": "Planche suivante",
   "picture.position": "{n} sur {total}",
-  "picture.drawn_by": "Dessin : {name}",
-  "picture.original": "Titre original : {title}",
-  "picture.issue": "scan tiré de {issue}",
-  "daily.review": "Voir le détail",
   "stats.daily_title": "Mes défis du jour",
   "stats.daily_played": {
     "one": "défi joué",

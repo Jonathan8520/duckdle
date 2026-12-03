@@ -37,7 +37,7 @@
   });
 </script>
 
-<section class="answer {tone}" aria-live="polite">
+<section class="answer {tone}">
   <div class="verdict">
     <span class="badge" aria-hidden="true">
       {#if result.correct}<Check size={24} strokeWidth={3} />{:else if result.timeout}<Clock size={22} strokeWidth={2.6} />{:else}<X size={24} strokeWidth={3} />{/if}

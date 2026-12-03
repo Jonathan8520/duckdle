@@ -82,15 +82,22 @@
   .tile {
     --edge: 3px;
     --avatar: 38px;
+    --pad-t: 9px;
+    --pad-b: 8px;
+    --gap: 6px;
+    --fs-first: 12.5px;
+    --fs-last: 15px;
     position: relative;
     display: flex;
     flex-direction: column;
     align-items: center;
     justify-content: flex-start;
-    gap: 6px;
+    gap: var(--gap);
     min-width: 0;
-    height: var(--tile-h, 92px);
-    padding: 9px 6px 8px;
+    /* La hauteur voulue par la mise en page, mais jamais moins que le contenu : un nom
+       n'est jamais rogné. */
+    height: max(var(--tile-h, 92px), calc(var(--pad-t) + var(--pad-b) + var(--face-h, calc(var(--avatar) + var(--gap))) + 1.12 * (var(--fs-first) + var(--fs-last)) + 4px));
+    padding: var(--pad-t) 6px var(--pad-b);
     border: var(--line) solid var(--ink);
     border-radius: var(--r-ctl);
     background: var(--surface);
@@ -159,12 +166,12 @@
     white-space: nowrap;
   }
   .first {
-    font-size: 12.5px;
+    font-size: var(--fs-first);
     font-weight: 500;
     color: var(--ink-2);
   }
   .last {
-    font-size: 15px;
+    font-size: var(--fs-last);
     font-weight: 800;
   }
   .mark {
@@ -260,42 +267,44 @@
   @media (min-width: 900px) and (min-height: 760px) {
     .tile {
       --avatar: 44px;
-      gap: 8px;
-      padding-top: 12px;
-    }
-    .last {
-      font-size: 16px;
-    }
-    .first {
-      font-size: 13px;
+      --gap: 8px;
+      --pad-t: 12px;
+      --fs-first: 13px;
+      --fs-last: 16px;
     }
   }
   /* Écran bas : visages plus petits, puis plus de visage du tout. */
   @media (max-height: 720px) {
     .tile {
       --avatar: 26px;
-      gap: 3px;
-      padding: 7px 5px 6px;
-    }
-    .last {
-      font-size: 14px;
-    }
-    .first {
-      font-size: 12px;
+      --gap: 3px;
+      --pad-t: 7px;
+      --pad-b: 6px;
+      --fs-first: 12px;
+      --fs-last: 14px;
+      padding-left: 5px;
+      padding-right: 5px;
     }
   }
   @media (max-height: 660px) {
     .tile {
       --avatar: 24px;
+      --face-h: 0px;
       justify-content: center;
     }
     .face {
       display: none;
     }
+    /* Une tuile marquée garde son visage (le verdict) et perd le prénom : même hauteur. */
     .right .face,
     .wrong .face,
     .done .face {
       display: grid;
+    }
+    .right .first,
+    .wrong .first,
+    .done .first {
+      display: none;
     }
   }
   @media (max-width: 359px) {

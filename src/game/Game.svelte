@@ -34,6 +34,16 @@
   const total = $derived(setup?.rounds.length ?? 8);
   const zen = $derived(Boolean(setup?.zen));
   const result = $derived(engine && phase === "answered" ? engine.results[engine.results.length - 1] : null);
+  // Verdict lu par les lecteurs d'écran (zone persistante : une zone qui vient d'apparaître
+  // n'est pas toujours annoncée).
+  const announce = $derived.by(() => {
+    if (!result || !setup) return "";
+    const verdict = result.correct ? t("game.right") : result.timeout ? t("game.timeout") : t("game.wrong");
+    const points = zen ? "" : t("common.points", { n: result.correct ? result.base + result.bonus : 0 });
+    const name = setup.people[result.answer]?.name || result.answer;
+    const text = result.correct ? t("game.live_right", { verdict, points }) : t("game.live_wrong", { verdict, name, points });
+    return text.replace(/\s*\.\s*\.$/, ".");
+  });
   const showKeys = typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
   let pressed = $state<string | null>(null);
   // La carte réponse arrive juste après la couleur des tuiles.
@@ -229,6 +239,7 @@
           {#each Array.from({ length: 9 }) as _, i (i)}<span></span>{/each}
         </div>
       {/if}
+      <p class="visually-hidden" aria-live="assertive">{announce}</p>
       {#if result && answerShown && setup}
         <div class="answer-slot">
           <Answer {result} people={setup.people} last={engine?.last ?? false} {zen} {share} onnext={next} onexpand={expand} />
@@ -366,6 +377,22 @@
   }
   .paused {
     background-color: var(--paper);
+  }
+
+  /* Tablette debout : colonne plus étroite (les planches d'Inducks sont petites, une case
+     trop grande flouterait) et réponse sous les dessinateurs. */
+  @media (min-width: 600px) and (max-width: 899px) and (min-height: 960px) {
+    .game {
+      max-width: 580px;
+      gap: 12px;
+      padding-top: calc(var(--safe-top) + 16px);
+      padding-bottom: calc(var(--safe-bottom) + 20px);
+    }
+    .answer-slot {
+      position: static;
+      min-height: 0;
+      margin-top: 10px;
+    }
   }
 
   /* Téléphone bas (petits écrans, barre du navigateur) : on gagne de la place partout. */
