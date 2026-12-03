@@ -115,7 +115,7 @@
 <style>
   .page {
     width: 100%;
-    max-width: 820px;
+    max-width: calc(var(--page-max) + 2 * var(--gutter));
     margin: 0 auto;
     padding: var(--page-top) var(--gutter) 0;
   }
@@ -269,6 +269,55 @@
     }
     .n {
       font-size: 28px;
+    }
+  }
+  /* Grand écran : chaque mois en grille de cases, lues ligne à ligne du plus récent au plus
+     ancien. Dans chaque case : la date, le mode, puis le résultat. */
+  @media (min-width: 760px) {
+    .month {
+      margin-top: 32px;
+    }
+    .list {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      column-gap: 32px;
+    }
+    .list > li {
+      display: grid;
+    }
+    .row,
+    .row.played {
+      grid-template-columns: 56px minmax(0, 1fr) auto;
+      grid-template-areas:
+        "n date date"
+        "n mode mode"
+        "n status status";
+      align-content: start;
+      padding: 12px 8px 12px 4px;
+    }
+    .row.played {
+      grid-template-areas:
+        "n date date"
+        "n mode mode"
+        "n marks status";
+    }
+    .row > :global(svg) {
+      display: none;
+    }
+    .marks,
+    .status,
+    .played .status {
+      align-self: center;
+      margin-top: 6px;
+    }
+    .marks,
+    .status:not(.score) {
+      justify-self: start;
+    }
+  }
+  @media (min-width: 1100px) {
+    .list {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
     }
   }
   @keyframes fade-up {
