@@ -23,7 +23,7 @@ test("une partie complète se termine sur le résultat et compte dans les stats"
   await expect(page.locator("dialog.lightbox")).toBeHidden();
   await open(page, "#/stats");
   await expect(page.locator(".figures").first()).toContainText("1");
-  await expect(page.getByText("Débutant").first()).toBeVisible();
+  await expect(page.locator(".mode-name", { hasText: "Débutant" })).toBeVisible();
 });
 
 test("le clavier joue : chiffres pour répondre, Entrée pour continuer", async ({ page, isMobile }) => {

@@ -4,7 +4,7 @@ import { test, expect, open, playAll, DAILY_NUMBER, YESTERDAY } from "./fixtures
 test("le défi du jour se joue une fois", async ({ page }) => {
   await open(page);
   await page.getByRole("link", { name: "Jouer le défi" }).click();
-  await expect(page.getByText(`n°${DAILY_NUMBER}`).first()).toBeVisible();
+  await expect(page.locator(".cover .kicker")).toContainText(`n°${DAILY_NUMBER}`);
   await playAll(page);
   await expect(page).toHaveURL(/#\/fin$/);
   await expect(page.getByRole("button", { name: "Partager mon résultat" })).toBeVisible();
