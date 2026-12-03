@@ -57,17 +57,20 @@ export async function modeGame(modeId: string, { zen = false, focus = null as st
   };
 }
 
-// Les dessinateurs que le joueur reconnaît le moins bien dans un mode (révision).
+// Les dessinateurs que le joueur reconnaît le moins bien dans un mode (révision) : les plus
+// ratés d'abord (taux lissé : un seul raté ne pèse pas comme dix), complétés au besoin par
+// les plus connus du mode. Il faut en avoir déjà croisé quelques-uns.
+export const REVIEW_MIN_SEEN = 6;
 export async function weakArtists(modeId: string): Promise<string[] | null> {
   const mode = await loadMode(modeId);
   const stats = getState().artists;
-  const ranked = mode.artists
-    .filter((code) => (stats[code]?.seen || 0) >= 2)
-    .map((code) => ({ code, rate: stats[code].right / stats[code].seen }))
-    .sort((a, b) => a.rate - b.rate);
-  if (ranked.length < ARTISTS_PER_GAME) return null;
-  // Les plus ratés d'abord, sans tous les mettre : un ou deux connus pour garder du rythme.
-  return ranked.slice(0, ARTISTS_PER_GAME + 3).map((e) => e.code);
+  const playable = mode.artists.filter((code) => mode.byArtist.has(code));
+  const seen = playable.filter((code) => (stats[code]?.seen || 0) > 0);
+  if (seen.length < REVIEW_MIN_SEEN) return null;
+  const rate = (code: string) => (stats[code].right + 1) / (stats[code].seen + 2);
+  const weakest = [...seen].sort((a, b) => rate(a) - rate(b)).slice(0, ARTISTS_PER_GAME + 1);
+  const rest = playable.filter((code) => !weakest.includes(code));
+  return [...weakest, ...rest].slice(0, Math.max(ARTISTS_PER_GAME, weakest.length));
 }
 
 interface FixedInput { kind: GameKind; modeId: string; artistCodes: string[]; roundIds: string[]; seed: string; day: string | null; target?: number }

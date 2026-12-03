@@ -162,7 +162,8 @@
     </header>
 
     <div class="tools">
-      <button class="picker" type="button" onclick={() => (picking = true)} aria-haspopup="dialog" aria-label="{t('atelier.tabs')} : {mode ? modeTitle(mode) : ''}">
+      <button class="picker" type="button" onclick={() => (picking = true)} aria-haspopup="dialog">
+        <span class="visually-hidden">{t("free.pick")} :</span>
         <span class="thumb" aria-hidden="true">{#if mode?.cover}<ComicImage image={mode.cover} position="50% 58%" zoom={1.5} />{/if}</span>
         <span class="picked">
           <span class="picked-name">{mode ? modeTitle(mode) : ""}</span>

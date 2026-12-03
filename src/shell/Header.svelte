@@ -41,8 +41,9 @@
           <span class="num">{days}</span>
         </a>
       {/if}
-      <button class="lang" type="button" onclick={() => (languages = true)} aria-label={t("nav.language")} title={t("nav.language")}>
+      <button class="lang" type="button" onclick={() => (languages = true)} title={t("nav.language")}>
         <Globe size={19} strokeWidth={2.25} aria-hidden="true" />
+        <span class="visually-hidden">{t("nav.language")} :</span>
         <span class="code">{lang().toUpperCase()}</span>
       </button>
       <a class="account" class:on={active === "profile"} href="#/profil" aria-current={active === "profile" ? "page" : undefined}>
