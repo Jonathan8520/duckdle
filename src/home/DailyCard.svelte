@@ -20,6 +20,7 @@
   }
   let { number, mode, art, rounds, done, missing = false }: Props = $props();
   const issue = $derived(number ? parts("daily.issue") : []);
+  // « Kiosque : France » se suffit ; « Thème : Kiosque : France » ferait un deux-points de trop.
 </script>
 
 <section class="daily" aria-labelledby="daily-title">
@@ -38,7 +39,7 @@
           {/each}
         </p>
         <div class="theme">
-          <p class="mode">{t("daily.theme", { mode })}</p>
+          <p class="mode">{mode.includes(":") ? mode : t("daily.theme", { mode })}</p>
           <p class="rules">{t("daily.one_try", { n: rounds })}</p>
         </div>
       </div>

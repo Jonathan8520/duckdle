@@ -77,12 +77,20 @@ async function onHashChange(event: HashChangeEvent): Promise<void> {
   apply();
 }
 
+// Adresse inconnue : l'accueil s'affiche, et l'adresse le dit aussi.
+function tidy(): void {
+  const section = location.hash.replace(/^#\/?/, "").replace(/[?].*$/, "").split("/")[0];
+  if (section && SECTIONS[section] === undefined) history.replaceState(null, "", "#/");
+}
+
 function apply(): void {
+  tidy();
   router.previous = router.route;
   router.route = { ...parse(location.hash), id: ++counter };
 }
 
 export function startRouter(): void {
+  tidy();
   window.addEventListener("hashchange", onHashChange);
 }
 

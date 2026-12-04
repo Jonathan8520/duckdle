@@ -70,8 +70,10 @@
   );
 
   const eye = $derived.by(() => {
+    // Un dessinateur sorti du jeu depuis (plus de nom connu) n'apparaît plus dans les listes.
+    const known = (code: string) => Object.keys(people).length === 0 || Boolean(people[code]);
     const ranked = Object.entries(saved.artists)
-      .filter(([, a]) => a.seen >= 3)
+      .filter(([code, a]) => a.seen >= 3 && known(code))
       .map(([code, a]) => ({ code, rate: a.right / a.seen, seen: a.seen }))
       .sort((a, b) => b.rate - a.rate || b.seen - a.seen);
     if (ranked.length < 3) return null;
