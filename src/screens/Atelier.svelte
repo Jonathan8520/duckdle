@@ -22,7 +22,7 @@
   import { openGallery } from "../lib/ui.svelte";
   import { savedMode } from "../lib/prefs";
   import { href, silentReplace } from "../lib/router.svelte";
-  import { t, countryName } from "../lib/i18n.svelte";
+  import { t, countryName, orOffline } from "../lib/i18n.svelte";
   import { untrack } from "svelte";
 
   let { modeId = "" }: { modeId?: string } = $props();
@@ -153,7 +153,7 @@
 </script>
 
 {#if failed}
-  <Empty title={t("problem.title")} text={t("home.empty")} />
+  <Empty title={t("problem.title")} text={orOffline(t("home.empty"))} />
 {:else}
   <div class="page">
     <header class="head">

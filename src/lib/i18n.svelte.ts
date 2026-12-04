@@ -183,3 +183,8 @@ export function formatDate(key: string, options: Intl.DateTimeFormatOptions): st
 export function capitalize(text: string): string {
   return text.charAt(0).toLocaleUpperCase(locale()) + text.slice(1);
 }
+
+// Les données ne se chargent pas : sans réseau, on le dit plutôt qu'un message de préparation.
+export function orOffline(text: string): string {
+  return typeof navigator !== "undefined" && navigator.onLine === false ? t("problem.offline") : text;
+}

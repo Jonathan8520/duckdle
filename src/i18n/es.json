@@ -289,6 +289,7 @@
   "end.play_for_real": "Jugar con cronómetro",
   "end.challenge_back": "Devolver el reto",
   "problem.title": "No se puede cargar",
+  "problem.offline": "Sin conexión. Las viñetas se cargarán en cuanto vuelvas a estar en línea.",
   "challenge.title": "Reto entre amigos",
   "review.title": "Repaso",
   "review.not_enough": "El repaso se centra en los dibujantes que peor reconoces. Juega unas cuantas partidas más en este modo para que esté listo.",

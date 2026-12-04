@@ -289,6 +289,7 @@
   "end.play_for_real": "Pelaa aikaa vastaan",
   "end.challenge_back": "Haasta takaisin",
   "problem.title": "Lataus ei onnistu",
+  "problem.offline": "Ei yhteyttä. Ruudut latautuvat heti, kun olet taas verkossa.",
   "challenge.title": "Kaverihaaste",
   "review.title": "Kertaus",
   "review.not_enough": "Kertauksessa tulevat vastaan piirtäjät, jotka tunnistat heikoimmin. Pelaa vielä muutama peli tässä pelimuodossa, niin se on valmis.",

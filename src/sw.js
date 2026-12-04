@@ -7,17 +7,33 @@ const SHELL_CACHE = "duckdle-__VERSION__";
 const DATA_CACHE = "duckdle-data";
 const SHELL = "__SHELL__";
 
+// Les données de base aussi, pour que le défi du jour s'ouvre hors ligne dès la deuxième
+// ouverture : à la première, l'appli les a demandées avant que le service worker la serve.
+const BASE_DATA = ["data/meta.json", "data/daily.json", "data/artists.json", "data/archive.json"];
+
 self.addEventListener("install", (event) => {
   // cache: "reload" : la nouvelle version vient du serveur, pas du cache HTTP du navigateur.
   const requests = SHELL.map((path) => new Request(path, { cache: "reload" }));
-  event.waitUntil(caches.open(SHELL_CACHE).then((cache) => cache.addAll(requests)).then(() => self.skipWaiting()));
+  const data = BASE_DATA.map((path) => new Request(path, { cache: "reload" }));
+  event.waitUntil(
+    Promise.all([
+      caches.open(SHELL_CACHE).then((cache) => cache.addAll(requests)),
+      caches.open(DATA_CACHE).then((cache) => cache.addAll(data)).catch(() => {}),
+    ]).then(() => self.skipWaiting()),
+  );
 });
+
+// Le cache est partagé par tous les sites de jonathan8520.github.io : on ne retire que ceux
+// de Duckdle (et de son ancien nom), plus les traductions de l'ancien site, devenues inutiles.
+const OURS = /^(duckdle|coup-de-patte)/;
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((key) => key !== SHELL_CACHE && key !== DATA_CACHE).map((key) => caches.delete(key))))
+      .then((keys) => Promise.all(keys.filter((key) => OURS.test(key) && key !== SHELL_CACHE && key !== DATA_CACHE).map((key) => caches.delete(key))))
+      .then(() => caches.open(DATA_CACHE))
+      .then((cache) => cache.keys().then((requests) => Promise.all(requests.filter((r) => new URL(r.url).pathname.includes("/i18n/")).map((r) => cache.delete(r)))))
       .then(() => self.clients.claim()),
   );
 });
@@ -29,16 +45,18 @@ self.addEventListener("fetch", (event) => {
   // Fichiers au nom haché : ils ne changent jamais, le cache suffit.
   const immutable = /\/assets\/.+-[\w-]{8,}\.\w+$/.test(url.pathname);
   if (immutable) {
-    event.respondWith(caches.match(event.request).then((hit) => hit || fetchAndKeep(event, SHELL_CACHE)));
+    event.respondWith(caches.match(event.request, { ignoreVary: true }).then((hit) => hit || fetchAndKeep(event, SHELL_CACHE)));
     return;
   }
   event.respondWith(
     fetchAndKeep(event, data ? DATA_CACHE : SHELL_CACHE).catch(async () => {
-      const hit = await caches.match(event.request, { ignoreSearch: true });
+      // ignoreVary : certains serveurs répondent « Vary: Origin », et une feuille de style ou un
+      // module demandés en mode cors ne retrouveraient plus leur copie en cache.
+      const hit = await caches.match(event.request, { ignoreSearch: true, ignoreVary: true });
       if (hit) return hit;
       // La page d'accueil seulement pour une page : un fichier JSON ou un module qui
       // recevrait du HTML échouerait de façon bien plus confuse.
-      if (event.request.mode === "navigate") return (await caches.match("./")) || (await caches.match("index.html")) || Response.error();
+      if (event.request.mode === "navigate") return (await caches.match("./", { ignoreVary: true })) || (await caches.match("index.html", { ignoreVary: true })) || Response.error();
       return Response.error();
     }),
   );

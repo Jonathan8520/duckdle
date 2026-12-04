@@ -289,6 +289,7 @@
   "end.play_for_real": "Spela på tid",
   "end.challenge_back": "Utmana tillbaka",
   "problem.title": "Det går inte att ladda",
+  "problem.offline": "Ingen anslutning. Rutorna laddas så snart du är online igen.",
   "challenge.title": "Utmaning från en vän",
   "review.title": "Repetition",
   "review.not_enough": "Repetitionen tar upp de tecknare du känner igen sämst. Spela några spel till i det här läget så blir den klar.",

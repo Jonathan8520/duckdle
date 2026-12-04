@@ -7,14 +7,14 @@
   import ModeSheet from "../home/ModeSheet.svelte";
   import Empty from "../ui/Empty.svelte";
   import { loadMeta, loadDaily, allPeople, type Meta, type Daily, type ModeInfo, type People } from "../lib/data.svelte";
-  import { modeShelves, findMode, modeName } from "../lib/modes";
+  import { modeShelves, findMode, modeTitle } from "../lib/modes";
   import { dailyResult } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { liveStats, live, watchOnline } from "../lib/online.svelte";
   import { savedMode } from "../lib/prefs";
   import { hashString } from "../lib/rng";
   import { daysBetween, secondsUntilMidnight } from "../lib/dates";
-  import { t, formatNumber, formatDate, capitalize } from "../lib/i18n.svelte";
+  import { t, formatNumber, formatDate, capitalize, orOffline } from "../lib/i18n.svelte";
 
   let meta = $state.raw<Meta | null>(null);
   let daily = $state.raw<Daily | null>(null);
@@ -83,9 +83,10 @@
 </script>
 
 {#if failed}
-  <Empty title={t("problem.title")} text={t("home.empty")} />
+  <Empty title={t("problem.title")} text={orOffline(t("home.empty"))} />
 {:else}
   <div class="home">
+    <h1 class="visually-hidden">Duckdle</h1>
     <p class="dateline">
       <span class="date">{dateLabel}</span>
       <span class="next">{t("home.next_in", { time: countdown })}</span>
@@ -93,7 +94,7 @@
 
     <div class="hero">
       <div class="main">
-        <DailyCard {number} mode={dailyMode ? modeName(dailyMode) : ""} {art} rounds={game?.rounds.length || 8} {done} missing={Boolean(daily) && !game} />
+        <DailyCard {number} mode={dailyMode ? modeTitle(dailyMode) : ""} {art} rounds={game?.rounds.length || 8} {done} missing={Boolean(daily) && !game} />
       </div>
       <div class="aside">
         {#if free}

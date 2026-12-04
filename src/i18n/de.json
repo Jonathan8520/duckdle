@@ -289,6 +289,7 @@
   "end.play_for_real": "Gegen die Uhr spielen",
   "end.challenge_back": "Zurück herausfordern",
   "problem.title": "Es lädt nicht",
+  "problem.offline": "Keine Verbindung. Die Panels werden geladen, sobald du wieder online bist.",
   "challenge.title": "Herausforderung unter Freunden",
   "review.title": "Wiederholung",
   "review.not_enough": "Die Wiederholung dreht sich um die Zeichner, die du am seltensten erkennst. Spiel vorher noch ein paar Runden in diesem Modus.",

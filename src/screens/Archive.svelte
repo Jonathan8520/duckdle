@@ -4,12 +4,12 @@
   import Marks from "../ui/Marks.svelte";
   import Empty from "../ui/Empty.svelte";
   import { loadMeta, loadDaily, type Meta, type Daily } from "../lib/data.svelte";
-  import { findMode, modeName } from "../lib/modes";
+  import { findMode, modeTitle } from "../lib/modes";
   import { dailyResult, archiveResult } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { daysBetween } from "../lib/dates";
   import { href } from "../lib/router.svelte";
-  import { t, formatNumber, formatDate, capitalize } from "../lib/i18n.svelte";
+  import { t, formatNumber, formatDate, capitalize, orOffline } from "../lib/i18n.svelte";
 
   let meta = $state.raw<Meta | null>(null);
   let daily = $state.raw<Daily | null>(null);
@@ -46,7 +46,7 @@
         day,
         today: day === today,
         n: daysBetween(daily.launch, day) + 1,
-        mode: mode ? modeName(mode) : "",
+        mode: mode ? modeTitle(mode) : "",
         own,
         rounds: game.rounds.length,
       };
@@ -72,7 +72,7 @@
 </script>
 
 {#if failed}
-  <Empty title={t("problem.title")} text={t("daily.not_found")} />
+  <Empty title={t("problem.title")} text={orOffline(t("daily.not_found"))} />
 {:else}
   <div class="page">
     <header class="head">

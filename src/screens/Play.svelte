@@ -14,12 +14,12 @@
   import { Engine, type Result } from "../lib/engine.svelte";
   import { modeGame, weakArtists, findDaily, dailySetup, challengeSetup, type GameSetup } from "../lib/setup";
   import { loadMeta, allPeople, loadTitles, type ModeInfo, type People } from "../lib/data.svelte";
-  import { findMode, modeName } from "../lib/modes";
+  import { findMode, modeTitle } from "../lib/modes";
   import { recordGame, markSeen, saveDailyProgress, dailyResult, getState, markOf, type DayResult } from "../lib/store";
   import { submitGame, panelStats, type PanelStat } from "../lib/online.svelte";
   import { router, go, href, silentReplace, type Route } from "../lib/router.svelte";
   import { dayKey } from "../lib/dates";
-  import { t, formatDate } from "../lib/i18n.svelte";
+  import { t, formatDate, orOffline } from "../lib/i18n.svelte";
 
   let { route }: { route: Route } = $props();
 
@@ -38,7 +38,7 @@
   let alive = true;
   let current: Engine | null = null;
 
-  const mode = $derived(info ? modeName(info) : t("challenge.shared_game"));
+  const mode = $derived(info ? modeTitle(info) : t("challenge.shared_game"));
   const setup = $derived(view.kind === "game" ? view.engine?.setup : view.kind === "end" ? view.setup : null);
   const kicker = $derived.by(() => {
     const s = setup;
@@ -60,7 +60,7 @@
   });
 
   const problems = {
-    unavailable: (): Problem => ({ icon: CloudOff, title: t("problem.title"), text: t("game.mode_unavailable"), retry: true }),
+    unavailable: (): Problem => ({ icon: CloudOff, title: t("problem.title"), text: orOffline(t("game.mode_unavailable")), retry: true }),
     daily: (text: string): Problem => ({ icon: CalendarX, title: t("daily.title"), text, link: { label: t("home.archives.title"), href: href("archive") } }),
     link: (text: string): Problem => ({ icon: Link2Off, title: t("challenge.title"), text, link: { label: t("common.back_home"), href: "#/" } }),
   };
@@ -105,7 +105,7 @@
     const found = await findDaily(route.arg || null, today);
     if (!alive) return;
     if (found.status !== "ready") {
-      const text = { "not-out": t("daily.not_out"), missing: t("daily.missing"), "not-ready": t("daily.not_ready"), unavailable: t("daily.not_found") }[found.status];
+      const text = { "not-out": t("daily.not_out"), missing: t("daily.missing"), "not-ready": t("daily.not_ready"), unavailable: orOffline(t("daily.not_found")) }[found.status];
       view = { kind: "problem", problem: problems.daily(text) };
       return;
     }
@@ -118,7 +118,7 @@
       return;
     }
     if (!built) {
-      view = { kind: "problem", problem: problems.daily(t("daily.not_found")) };
+      view = { kind: "problem", problem: problems.daily(orOffline(t("daily.not_found"))) };
       return;
     }
     run(built);

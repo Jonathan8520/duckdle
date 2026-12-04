@@ -289,6 +289,7 @@
   "end.play_for_real": "Spil med tidtagning",
   "end.challenge_back": "Udfordr din ven",
   "problem.title": "Det vil ikke indlæses",
+  "problem.offline": "Ingen forbindelse. Ruderne bliver hentet, så snart du er online igen.",
   "challenge.title": "Udfordring fra en ven",
   "review.title": "Repetition",
   "review.not_enough": "Repetitionen samler de tegnere, du genkender dårligst. Spil et par spil mere i denne tilstand, så er den klar.",

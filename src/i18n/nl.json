@@ -289,6 +289,7 @@
   "end.play_for_real": "Tegen de klok spelen",
   "end.challenge_back": "Terug uitdagen",
   "problem.title": "Het laadt niet",
+  "problem.offline": "Geen verbinding. De plaatjes worden geladen zodra je weer online bent.",
   "challenge.title": "Uitdaging van een vriend",
   "review.title": "Herhaling",
   "review.not_enough": "De herhaling draait om de tekenaars die je het minst goed herkent. Speel eerst nog een paar spellen in deze modus.",
