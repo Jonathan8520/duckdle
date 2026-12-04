@@ -16,7 +16,7 @@
   import ModePicker from "../ui/ModePicker.svelte";
   import Empty from "../ui/Empty.svelte";
   import { loadMeta, loadMode, allPeople, loadTitles, lifeSpan, artistUrl, type Meta, type ModeData, type People, type Item } from "../lib/data.svelte";
-  import { findMode, modeShelves, modeTitle } from "../lib/modes";
+  import { findMode, modeShelves, modeName } from "../lib/modes";
   import { artistStats, MIN_ARTIST_ATTEMPTS } from "../lib/online.svelte";
   import { pageSlide } from "../lib/slides";
   import { openGallery } from "../lib/ui.svelte";
@@ -166,7 +166,7 @@
         <span class="visually-hidden">{t("free.pick")} :</span>
         <span class="thumb" aria-hidden="true">{#if mode?.cover}<ComicImage image={mode.cover} position="50% 58%" zoom={1.5} />{/if}</span>
         <span class="picked">
-          <span class="picked-name">{mode ? modeTitle(mode) : ""}</span>
+          <span class="picked-name">{mode ? modeName(mode) : ""}</span>
           <span class="picked-count">{mode ? t("common.artists", { n: mode.artists }) : ""}</span>
         </span>
         <ChevronDown size={20} strokeWidth={2.4} aria-hidden="true" />
@@ -181,7 +181,7 @@
       {#if mode}
         <a class="go" href={href("play", mode.id)}>
           <Play size={18} strokeWidth={2.4} aria-hidden="true" />
-          <span>{t("atelier.play", { mode: modeTitle(mode) })}</span>
+          <span>{t("atelier.play", { mode: modeName(mode) })}</span>
         </a>
       {/if}
     </div>

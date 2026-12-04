@@ -2,7 +2,7 @@
   // Un mode, comme une couverture : sa planche, son nom, le nombre de dessinateurs.
   import ComicImage from "../ui/ComicImage.svelte";
   import type { ModeInfo } from "../lib/data.svelte";
-  import { modeTitle } from "../lib/modes";
+  import { modeName } from "../lib/modes";
   import { t } from "../lib/i18n.svelte";
 
   let { mode, onopen }: { mode: ModeInfo; onopen: (mode: ModeInfo) => void } = $props();
@@ -12,7 +12,7 @@
   <span class="cover">
     {#if mode.cover}<ComicImage image={mode.cover} position="50% 58%" zoom={1.35} />{/if}
   </span>
-  <span class="name">{modeTitle(mode)}</span>
+  <span class="name">{modeName(mode)}</span>
   <span class="count">{t("common.artists", { n: mode.artists })}</span>
 </button>
 
@@ -47,10 +47,15 @@
   .tile:active .cover {
     transform: translateY(1px);
   }
+  /* Un nom long passe sur deux lignes plutôt que d'être coupé. */
   .name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    overflow-wrap: anywhere;
+    text-wrap: balance;
     font-weight: 800;
     font-size: 16px;
     line-height: 1.2;

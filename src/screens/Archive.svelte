@@ -4,7 +4,7 @@
   import Marks from "../ui/Marks.svelte";
   import Empty from "../ui/Empty.svelte";
   import { loadMeta, loadDaily, type Meta, type Daily } from "../lib/data.svelte";
-  import { findMode, modeTitle } from "../lib/modes";
+  import { modeNameById } from "../lib/modes";
   import { dailyResult, archiveResult } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { daysBetween } from "../lib/dates";
@@ -40,13 +40,12 @@
     const groups: { key: string; label: string; rows: Row[] }[] = [];
     for (const day of days) {
       const game = daily.days[day];
-      const mode = findMode(meta, game.mode);
       const own = day === today ? dailyResult(day) : archiveResult(day) || dailyResult(day);
       const row: Row = {
         day,
         today: day === today,
         n: daysBetween(daily.launch, day) + 1,
-        mode: mode ? modeTitle(mode) : "",
+        mode: modeNameById(meta, game.mode),
         own,
         rounds: game.rounds.length,
       };

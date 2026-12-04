@@ -5,7 +5,7 @@
   import ComicImage from "../ui/ComicImage.svelte";
   import ModePicker from "../ui/ModePicker.svelte";
   import type { ModeInfo } from "../lib/data.svelte";
-  import { modeTitle, type Shelf } from "../lib/modes";
+  import { modeName, type Shelf } from "../lib/modes";
   import { href } from "../lib/router.svelte";
   import { saveMode } from "../lib/prefs";
   import { t } from "../lib/i18n.svelte";
@@ -28,12 +28,12 @@
   <span class="thumb" aria-hidden="true">{#if mode.cover}<ComicImage image={mode.cover} position="50% 58%" zoom={1.5} />{/if}</span>
   <div class="what">
     <h2 id="free-title" class="title">{t("free.title")}</h2>
-    <button class="picker" type="button" onclick={() => (picking = true)} aria-haspopup="dialog" aria-label="{t('free.pick')} : {modeTitle(mode)}">
-      <span class="name">{modeTitle(mode)}</span>
+    <button class="picker" type="button" onclick={() => (picking = true)} aria-haspopup="dialog" aria-label="{t('free.pick')} : {modeName(mode)}">
+      <span class="name">{modeName(mode)}</span>
       <ChevronDown size={18} strokeWidth={2.4} aria-hidden="true" />
     </button>
   </div>
-  <a class="go" href={href("play", mode.id)} aria-label={t("atelier.play", { mode: modeTitle(mode) })}>
+  <a class="go" href={href("play", mode.id)} aria-label={t("atelier.play", { mode: modeName(mode) })}>
     <Play size={22} strokeWidth={2.4} aria-hidden="true" />
   </a>
 </section>

@@ -8,11 +8,35 @@ test("l'accueil montre le défi du jour et les modes", async ({ page, errors }) 
   await expect(page.getByRole("link", { name: "Jouer le défi" })).toHaveAttribute("href", "#/jour");
   await expect(page.getByRole("heading", { name: "Modes" })).toBeVisible();
   await expect(page.locator(".shelf li").first()).toBeVisible();
-  // Les rayons changent la liste des modes.
+  // Les rayons changent la liste des modes. Un pays porte son seul nom, sans préfixe répété.
   await page.getByRole("tab", { name: "Par pays" }).click();
   await expect(page.getByRole("tab", { name: "Par pays" })).toHaveAttribute("aria-selected", "true");
-  await expect(page.locator(".shelf li").first()).toContainText("Dessinateurs");
+  await expect(page.locator(".shelf .name").first()).toHaveText("Italie");
+  await expect(page.locator(".shelf")).not.toContainText("Dessinateurs :");
+  // Un seul kiosque : celui du pays de la langue.
+  await page.getByRole("tab", { name: "Autrement" }).click();
+  await expect(page.locator(".shelf .name")).toHaveText(["Kiosque : France", "Les histoires Egmont"]);
   expect(errors).toEqual([]);
+});
+
+test("Comment jouer se referme, d'où qu'on y arrive", async ({ page }) => {
+  await open(page, "#/profil");
+  await page.getByRole("link", { name: "Comment jouer" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Comment jouer");
+  await page.getByRole("link", { name: "Retour" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Profil");
+  // Ouverte directement par son adresse, elle ramène au profil.
+  await open(page, "#/aide");
+  await page.getByRole("link", { name: "Retour" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Profil");
+});
+
+test("un mode retiré le dit, sans proposer de réessayer", async ({ page }) => {
+  await open(page, "#/jouer/francais");
+  await expect(page.getByText("Ce mode n'est plus proposé, ou l'adresse est incomplète.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Retour à l'accueil" }).click();
+  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
 });
 
 test("chaque onglet ouvre son écran, et le retour revient", async ({ page, isMobile }) => {

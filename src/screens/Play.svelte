@@ -6,6 +6,7 @@
   import Link2Off from "@lucide/svelte/icons/link-horizontal-off";
   import GraduationCap from "@lucide/svelte/icons/graduation-cap";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import SearchX from "@lucide/svelte/icons/search-x";
   import { untrack } from "svelte";
   import Game from "../game/Game.svelte";
   import End, { type Row } from "../game/End.svelte";
@@ -14,7 +15,7 @@
   import { Engine, type Result } from "../lib/engine.svelte";
   import { modeGame, weakArtists, findDaily, dailySetup, challengeSetup, type GameSetup } from "../lib/setup";
   import { loadMeta, allPeople, loadTitles, type ModeInfo, type People } from "../lib/data.svelte";
-  import { findMode, modeTitle } from "../lib/modes";
+  import { findMode, modeName, modeNameById } from "../lib/modes";
   import { recordGame, markSeen, saveDailyProgress, dailyResult, getState, markOf, type DayResult } from "../lib/store";
   import { submitGame, panelStats, type PanelStat } from "../lib/online.svelte";
   import { router, go, href, silentReplace, type Route } from "../lib/router.svelte";
@@ -34,11 +35,13 @@
   // mener au résultat déjà obtenu.
   let view = $state.raw<View>(untrack(() => route.name) === "daily" ? { kind: "loading" } : { kind: "game", engine: null });
   let info = $state.raw<ModeInfo | null>(null);
+  // Nom d'un mode retiré depuis, pour un défi passé qui en venait.
+  let retired = $state("");
   let crowd = $state.raw<Map<string, PanelStat> | null>(null);
   let alive = true;
   let current: Engine | null = null;
 
-  const mode = $derived(info ? modeTitle(info) : t("challenge.shared_game"));
+  const mode = $derived(info ? modeName(info) : retired || t("challenge.shared_game"));
   const setup = $derived(view.kind === "game" ? view.engine?.setup : view.kind === "end" ? view.setup : null);
   const kicker = $derived.by(() => {
     const s = setup;
@@ -63,6 +66,7 @@
     unavailable: (): Problem => ({ icon: CloudOff, title: t("problem.title"), text: orOffline(t("game.mode_unavailable")), retry: true }),
     daily: (text: string): Problem => ({ icon: CalendarX, title: t("daily.title"), text, link: { label: t("home.archives.title"), href: href("archive") } }),
     link: (text: string): Problem => ({ icon: Link2Off, title: t("challenge.title"), text, link: { label: t("common.back_home"), href: "#/" } }),
+    gone: (): Problem => ({ icon: SearchX, title: t("game.mode_gone_title"), text: t("game.mode_gone"), link: { label: t("common.back_home"), href: "#/" } }),
   };
 
   async function modeInfo(id: string): Promise<ModeInfo | null> {
@@ -77,10 +81,12 @@
       if (route.name === "challenge") return await startChallenge();
       const id = route.arg;
       if (!id) return go("#/", { replace: true });
-      info = await modeInfo(id);
+      const meta = await loadMeta().catch(() => null);
+      info = findMode(meta, id);
       if (!alive) return;
       if (!info) {
-        view = { kind: "problem", problem: problems.unavailable() };
+        // Données lues mais mode absent : il n'est plus proposé (ou l'adresse est fausse).
+        view = { kind: "problem", problem: meta ? problems.gone() : problems.unavailable() };
         return;
       }
       let focus: string[] | null = null;
@@ -110,6 +116,7 @@
       return;
     }
     info = await modeInfo(found.mode);
+    if (!info) retired = modeNameById(null, found.mode);
     const done = found.today ? dailyResult(found.day) : null;
     const built = await dailySetup(found.day, today).catch(() => null);
     if (!alive) return;

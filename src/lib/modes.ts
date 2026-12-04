@@ -22,6 +22,13 @@ const LEGACY: Record<string, { kind: ModeKind; countries: string[] }> = {
   modernes: { kind: "era", countries: [] },
 };
 
+// Ce que dit l'identifiant d'un mode, même retiré depuis (défis passés, statistiques).
+function known(id: string): { kind: ModeKind; countries: string[] } | null {
+  if (LEGACY[id]) return LEGACY[id];
+  const match = /^(pays|lu)-([a-z]{2})$/.exec(id);
+  return match ? { kind: match[1] === "pays" ? "country" : "kiosk", countries: [match[2]] } : null;
+}
+
 // Pays « de la maison » pour chaque langue : son mode et son kiosque passent en premier.
 const HOME_COUNTRIES: Record<string, string[]> = {
   fr: ["fr"], en: ["us", "gb"], it: ["it"], de: ["de"], es: ["es"], pt: ["br", "pt"],
@@ -29,7 +36,7 @@ const HOME_COUNTRIES: Record<string, string[]> = {
 };
 
 export function normalizeMode(mode: ModeInfo): ModeInfo {
-  const legacy = LEGACY[mode.id];
+  const legacy = known(mode.id);
   return {
     ...mode,
     kind: mode.kind || legacy?.kind || "selection",
@@ -38,26 +45,30 @@ export function normalizeMode(mode: ModeInfo): ModeInfo {
   };
 }
 
+// Un kiosque à plusieurs pays (États-Unis et Royaume-Uni) prend leurs noms courts.
 export function countryLabel(codes: string[]): string {
-  return listFormat(codes.map((code) => countryName(code) || code.toUpperCase()));
+  const style = codes.length > 1 ? "short" : "long";
+  return listFormat(codes.map((code) => countryName(code, style) || code.toUpperCase()));
 }
 
+// Nom d'un mode partout où il s'affiche : un pays de dessinateurs porte le nom du pays,
+// un kiosque le dit (« Kiosque : Italie » n'est pas « Italie »).
 export function modeName(mode: ModeInfo | undefined | null): string {
   if (!mode) return "";
   const m = normalizeMode(mode);
   if (m.kind === "country") return countryLabel(m.countries);
-  if (m.kind === "kiosk") return countryLabel(m.countries);
+  if (m.kind === "kiosk") return t("kiosk.title", { country: countryLabel(m.countries) });
   const key = `mode.${m.id}.name`;
   return has(key) ? t(key) : m.name;
 }
 
-// Nom complet, avec ce qui distingue un kiosque d'un pays de dessinateurs.
-export function modeTitle(mode: ModeInfo | undefined | null): string {
-  if (!mode) return "";
-  const m = normalizeMode(mode);
-  if (m.kind === "kiosk") return t("kiosk.title", { country: countryLabel(m.countries) });
-  if (m.kind === "country") return t("country.title", { country: countryLabel(m.countries) });
-  return modeName(m);
+// Nom d'un mode d'après son seul identifiant, s'il n'est plus proposé (défi passé, statistiques).
+export function modeNameById(meta: Meta | null, id: string): string {
+  const found = findMode(meta, id);
+  if (found) return modeName(found);
+  const guess = known(id);
+  if (!guess) return has(`mode.${id}.name`) ? t(`mode.${id}.name`) : "";
+  return modeName({ id, ...guess, name: "", blurb: "", artists: 0, items: 0, stories: 0, faces: [] });
 }
 
 export function modeBlurb(mode: ModeInfo, meta: Meta | null): string {
@@ -111,15 +122,23 @@ export function findMode(meta: Meta | null, id: string): ModeInfo | null {
 
 export interface Shelf { key: string; label: string; modes: ModeInfo[] }
 
-// Les rayons de l'accueil (et du choix d'un mode) : pour commencer, époques, pays, kiosques, autres.
+// Le kiosque du joueur : celui du pays de sa langue. Les autres restent jouables par leur
+// adresse et gardent leurs statistiques, sans encombrer l'accueil de onze kiosques voisins.
+export function homeKiosk(meta: Meta | null): ModeInfo | null {
+  if (!meta) return null;
+  const mine = HOME_COUNTRIES[lang()] || [];
+  return groupModes(meta).kiosk.find((m) => m.countries.some((c) => mine.includes(c))) ?? null;
+}
+
+// Les rayons de l'accueil (et du choix d'un mode) : pour commencer, époques, pays, autrement.
 export function modeShelves(meta: Meta | null): Shelf[] {
   if (!meta) return [];
   const g = groupModes(meta);
+  const kiosk = homeKiosk(meta);
   return [
     { key: "start", label: t("home.group.start"), modes: [...g.selection.slice(0, 1), ...g.universe, ...g.selection.slice(1)] },
     { key: "era", label: t("home.group.era"), modes: g.era },
     { key: "country", label: t("home.group.countries"), modes: g.country },
-    { key: "kiosk", label: t("home.group.kiosks"), modes: g.kiosk },
-    { key: "other", label: t("home.group.other"), modes: g.production },
+    { key: "other", label: t("home.group.other"), modes: [...(kiosk ? [kiosk] : []), ...g.production] },
   ].filter((shelf) => shelf.modes.length);
 }

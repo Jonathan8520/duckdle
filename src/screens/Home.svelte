@@ -7,7 +7,7 @@
   import ModeSheet from "../home/ModeSheet.svelte";
   import Empty from "../ui/Empty.svelte";
   import { loadMeta, loadDaily, allPeople, type Meta, type Daily, type ModeInfo, type People } from "../lib/data.svelte";
-  import { modeShelves, findMode, modeTitle } from "../lib/modes";
+  import { modeShelves, findMode, modeName } from "../lib/modes";
   import { dailyResult } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { liveStats, live, watchOnline } from "../lib/online.svelte";
@@ -94,7 +94,7 @@
 
     <div class="hero">
       <div class="main">
-        <DailyCard {number} mode={dailyMode ? modeTitle(dailyMode) : ""} {art} rounds={game?.rounds.length || 8} {done} missing={Boolean(daily) && !game} />
+        <DailyCard {number} mode={dailyMode ? modeName(dailyMode) : ""} {art} rounds={game?.rounds.length || 8} {done} missing={Boolean(daily) && !game} />
       </div>
       <div class="aside">
         {#if free}

@@ -155,10 +155,10 @@ export function quote(text: string): string {
   return t("quote", { text: bare });
 }
 
-export function countryName(code: string | null | undefined): string {
+export function countryName(code: string | null | undefined, style: "long" | "short" = "long"): string {
   if (!code) return "";
   try {
-    return new Intl.DisplayNames([locale()], { type: "region" }).of(code.toUpperCase()) || "";
+    return new Intl.DisplayNames([locale()], { type: "region", style }).of(code.toUpperCase()) || "";
   } catch {
     return code.toUpperCase();
   }

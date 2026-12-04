@@ -1,8 +1,10 @@
 <script lang="ts">
   // Comment jouer : le principe, les points, les modes, d'où viennent les cases, les crédits.
   import Rich from "../ui/Rich.svelte";
+  import BackLink from "../ui/BackLink.svelte";
   import { loadMeta, type Meta } from "../lib/data.svelte";
-  import { groupModes, modeName, modeBlurb } from "../lib/modes";
+  import { href } from "../lib/router.svelte";
+  import { groupModes, homeKiosk, modeName, modeBlurb } from "../lib/modes";
   import { t, formatDate, capitalize } from "../lib/i18n.svelte";
 
   let meta = $state.raw<Meta | null>(null);
@@ -18,13 +20,15 @@
 
   const items = $derived.by(() => {
     const g = meta ? groupModes(meta) : null;
-    const named = g ? [...g.selection, ...g.universe, ...g.era, ...g.production].map((m) => ({ label: modeName(m), text: meta ? modeBlurb(m, meta) : "" })) : [];
+    const kiosk = homeKiosk(meta);
+    const named = g ? [...g.selection, ...g.universe, ...g.era].map((m) => ({ label: modeName(m), text: meta ? modeBlurb(m, meta) : "" })) : [];
+    const other = g ? [...(kiosk ? [kiosk] : []), ...g.production].map((m) => ({ label: modeName(m), text: meta ? modeBlurb(m, meta) : "" })) : [];
     return [
       { label: t("daily.title"), text: t("about.daily") },
       { label: t("home.archives.title"), text: t("about.archives") },
       ...named,
       { label: t("home.group.countries"), text: t("about.modes_country") },
-      { label: t("home.group.kiosks"), text: t("about.modes_kiosk") },
+      ...other,
       { label: t("mode.practice"), text: t("about.practice") },
       { label: t("mode.review"), text: t("about.review") },
       { label: t("atelier.title"), text: t("about.atelier") },
@@ -34,6 +38,7 @@
 
 <article class="page">
   <header class="head">
+    <BackLink fallback={href("profile")} />
     <h1 class="title">{t("about.title")}</h1>
     <p class="lede">{t("home.lede")}</p>
   </header>

@@ -12,6 +12,7 @@ import tarfile
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import build_data as bd
 
@@ -171,6 +172,10 @@ class PipelineTest(unittest.TestCase):
         self.archive = self.root / "isv.tgz"
         make_archive(self.archive)
         self.out = self.root / "data"
+        # L'archive d'essai n'a que dix dessinateurs par pays : assez ici pour un mode.
+        patcher = mock.patch.object(bd, "COUNTRY_MIN_ARTISTS", 10)
+        patcher.start()
+        self.addCleanup(patcher.stop)
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
@@ -227,6 +232,14 @@ class PipelineTest(unittest.TestCase):
         artists = self.read("artists.json")
         self.assertEqual(artists["I1"]["name"], "Nazio Uno")
         self.assertEqual(artists["I2"]["name"], "Artiste I2")
+
+    def test_small_countries_have_no_mode(self) -> None:
+        # Avec moins de vingt dessinateurs, un pays n'a pas son mode : les parties se
+        # ressembleraient toutes. Les kiosques et les autres modes ne changent pas.
+        with mock.patch.object(bd, "COUNTRY_MIN_ARTISTS", 20):
+            self.run_pipeline()
+        self.assertEqual({m["id"] for m in self.read("meta.json")["modes"]}, {"fr", "tous", "canards", "classiques"})
+        self.assertFalse((self.out / "mode-francais.json").exists())
 
     def test_kinds_and_translated_titles(self) -> None:
         self.run_pipeline()

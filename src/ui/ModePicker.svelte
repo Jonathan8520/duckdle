@@ -4,7 +4,7 @@
   import ComicImage from "./ComicImage.svelte";
   import Sheet from "./Sheet.svelte";
   import type { ModeInfo } from "../lib/data.svelte";
-  import { modeTitle, type Shelf } from "../lib/modes";
+  import { modeName, type Shelf } from "../lib/modes";
   import { t } from "../lib/i18n.svelte";
 
   interface Props {
@@ -36,7 +36,7 @@
           >
             <span class="mini" aria-hidden="true">{#if item.cover}<ComicImage image={item.cover} position="50% 58%" zoom={1.5} />{/if}</span>
             <span class="label">
-              <span class="name">{modeTitle(item)}</span>
+              <span class="name">{modeName(item)}</span>
               <span class="count">{t("common.artists", { n: item.artists })}</span>
             </span>
             {#if on}<Check size={20} strokeWidth={2.8} aria-hidden="true" />{/if}

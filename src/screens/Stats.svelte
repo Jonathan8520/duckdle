@@ -7,7 +7,7 @@
   import Avatar from "../ui/Avatar.svelte";
   import Button from "../ui/Button.svelte";
   import { loadMeta, allPeople, type Meta, type People } from "../lib/data.svelte";
-  import { normalizeMode, modeTitle } from "../lib/modes";
+  import { normalizeMode, modeName } from "../lib/modes";
   import { getState, medalFor, nextMedal, bestStreak } from "../lib/store";
   import { progress, streak } from "../lib/progress.svelte";
   import { session } from "../lib/online.svelte";
@@ -140,7 +140,7 @@
                 <div class="mode-head">
                   <span class="mode-name">
                     {#if row.medal}<span class="medal {row.medal.id}" title={t(`medal.${row.medal.id}`)}><Award size={16} strokeWidth={2.4} aria-hidden="true" /></span>{:else}<span class="medal none" aria-hidden="true"></span>{/if}
-                    {modeTitle(row.mode)}
+                    {modeName(row.mode)}
                   </span>
                   <span class="record num">{t("stats.record", { n: formatNumber(row.st.best) })}</span>
                 </div>

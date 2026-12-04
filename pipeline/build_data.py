@@ -166,6 +166,9 @@ TITLE_LANGS = {
 # Identifiants historiques des modes par pays.
 COUNTRY_IDS = {"us": "us", "it": "it", "fr": "francais"}
 COUNTRY_MIN_ITEMS = 4
+# Un pays n'a son mode qu'avec au moins vingt dessinateurs : avec neuf noms proposés par
+# partie, un plus petit vivier redonne sans cesse les mêmes (France, Argentine, Danemark).
+COUNTRY_MIN_ARTISTS = 20
 
 BEGINNER_NAMES = (
     "Carl Barks", "Don Rosa", "Romano Scarpa", "Giorgio Cavazzano", "Vicar", "Daan Jippes",
@@ -724,14 +727,16 @@ def build_modes(
     def country_of(code: str) -> str:
         return "fr" if is_french(code) else nationality(code)
 
-    # Un mode par pays de naissance du trait : il en faut neuf dessinateurs pour jouer.
+    # Un mode par pays de naissance du trait, s'il a assez de dessinateurs pour varier les parties.
     countries = Counter(country_of(artist) for artist in by_artist if country_of(artist))
     for country in sorted(countries):
         mode_id = COUNTRY_IDS.get(country, f"pays-{country}")
         mode = Mode(mode_id, country.upper(), "", kind="country", countries=(country,))
         fill(mode, lambda item, c=country: country_of(item["artist"]) == c, min_items=COUNTRY_MIN_ITEMS)
-        if len(mode.artists) >= ARTISTS_PER_GAME:
+        if len(mode.artists) >= max(COUNTRY_MIN_ARTISTS, ARTISTS_PER_GAME):
             modes[mode_id] = mode
+        elif len(mode.artists) >= ARTISTS_PER_GAME:
+            log.info("Pas de mode %s : %d dessinateurs seulement", mode_id, len(mode.artists))
 
     # Les codes d'histoire « D » sont ceux des productions Egmont (Danemark).
     fill(modes["egmont"], lambda item: item["story"].startswith("D "))

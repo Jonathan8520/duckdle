@@ -4,8 +4,8 @@
   import Globe from "@lucide/svelte/icons/globe";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleHelp from "@lucide/svelte/icons/circle-question-mark";
-  import CalendarDays from "@lucide/svelte/icons/calendar-days";
-  import Brush from "@lucide/svelte/icons/brush";
+  import SunMoon from "@lucide/svelte/icons/sun-moon";
+  import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
   import CodeXml from "@lucide/svelte/icons/code-xml";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Cloud from "@lucide/svelte/icons/cloud";
@@ -164,6 +164,7 @@
           </button>
         </li>
         <li class="row static">
+          <SunMoon size={20} strokeWidth={2.25} aria-hidden="true" />
           <span class="label">{t("settings.theme")}</span>
           <div class="segmented" role="radiogroup" aria-label={t("settings.theme")}>
             {#each themes as theme (theme.id)}
@@ -174,7 +175,8 @@
       </ul>
     </section>
 
-    <section class="block" aria-label={t("nav.help")}>
+    <section class="block" aria-labelledby="about-title">
+      <h2 id="about-title" class="section-title">{t("settings.about")}</h2>
       <ul class="rows">
         <li>
           <a class="row" href={href("help")}>
@@ -184,24 +186,11 @@
           </a>
         </li>
         <li>
-          <a class="row" href={href("archive")}>
-            <CalendarDays size={20} strokeWidth={2.25} aria-hidden="true" />
-            <span class="label">{t("past.title")}</span>
-            <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
-          </a>
-        </li>
-        <li>
-          <a class="row" href={href("atelier")}>
-            <Brush size={20} strokeWidth={2.25} aria-hidden="true" />
-            <span class="label">{t("atelier.title")}</span>
-            <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
-          </a>
-        </li>
-        <li>
           <a class="row" href="https://github.com/jonathan8520/duckdle" target="_blank" rel="noopener">
             <CodeXml size={20} strokeWidth={2.25} aria-hidden="true" />
             <span class="label">{t("settings.source")}</span>
-            <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
+            <span class="value">GitHub</span>
+            <ArrowUpRight size={20} strokeWidth={2.25} aria-hidden="true" />
           </a>
         </li>
       </ul>
@@ -431,8 +420,10 @@
   .row > :global(svg:last-child) {
     color: var(--ink-3);
   }
+  /* À droite comme la valeur de la langue, même passé à la ligne sur petit écran. */
   .segmented {
     display: inline-flex;
+    margin-left: auto;
     padding: 3px;
     border: var(--line) solid var(--ink);
     border-radius: var(--r-pill);

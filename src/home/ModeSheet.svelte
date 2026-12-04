@@ -9,7 +9,7 @@
   import ComicImage from "../ui/ComicImage.svelte";
   import Avatar from "../ui/Avatar.svelte";
   import type { Meta, ModeInfo, People } from "../lib/data.svelte";
-  import { modeTitle, modeBlurb } from "../lib/modes";
+  import { modeName, modeBlurb } from "../lib/modes";
   import { getState } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { href } from "../lib/router.svelte";
@@ -30,7 +30,7 @@
   });
 </script>
 
-<Sheet bind:open title={mode ? modeTitle(mode) : ""}>
+<Sheet bind:open title={mode ? modeName(mode) : ""}>
   {#if mode}
     <div class="cover">
       {#if mode.cover}<ComicImage image={mode.cover} position="50% 58%" zoom={1.2} />{/if}
