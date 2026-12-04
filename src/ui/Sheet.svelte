@@ -4,6 +4,7 @@
   import IconButton from "./IconButton.svelte";
   import { t } from "../lib/i18n.svelte";
   import { lockPage as lockScroll } from "../lib/ui.svelte";
+  import { holdOverlay, leaveOverlay } from "../lib/router.svelte";
 
   interface Props {
     open: boolean;
@@ -22,6 +23,8 @@
   let closing = $state(false);
   let drag = $state(0);
   const uid = `sheet-${Math.random().toString(36).slice(2, 8)}`;
+  // Entrée d'historique de la feuille ouverte : le bouton retour la referme.
+  let release: (() => void) | null = null;
 
   $effect(() => {
     if (open && !dialog.open) {
@@ -29,10 +32,16 @@
       drag = 0;
       dialog.showModal();
       lockScroll(true);
+      release = holdOverlay(() => (open = false));
     } else if (!open && dialog.open && !closing) {
       animateClose();
     }
   });
+
+  function letGo(): void {
+    release?.();
+    release = null;
+  }
 
   // Fermeture animée : la feuille redescend, puis le dialogue se ferme.
   function animateClose(): void {
@@ -45,6 +54,7 @@
       drag = 0;
       dialog.close();
       lockScroll(false);
+      letGo();
       onclose?.();
     };
     const fallback = setTimeout(done, 400);
@@ -60,16 +70,26 @@
     requestClose();
   }
 
-  function onBackdrop(event: MouseEvent): void {
-    if (event.target === dialog) requestClose();
+  function onClick(event: MouseEvent): void {
+    if (event.target === dialog) {
+      requestClose();
+      return;
+    }
+    // Lien vers un autre écran de l'appli : il prend la place de la feuille dans l'historique.
+    const link = (event.target as Element).closest?.("a[href^='#/']");
+    if (!link || event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    event.preventDefault();
+    release = null;
+    leaveOverlay(link.getAttribute("href") || "#/");
   }
 
-  // Sur téléphone, la feuille se ferme en la tirant vers le bas par sa poignée.
+  // Sur téléphone, la feuille se ferme en la tirant vers le bas, par sa poignée ou son titre.
   let startY = 0;
   let startT = 0;
   let pointer = $state<number | null>(null);
   function onDown(event: PointerEvent): void {
-    if (event.pointerType === "mouse") return;
+    if (event.pointerType === "mouse" || (event.target as Element).closest?.("button, a")) return;
+    if (!matchMedia("(max-width: 639px)").matches) return;
     pointer = event.pointerId;
     startY = event.clientY;
     startT = performance.now();
@@ -89,6 +109,7 @@
 
   $effect(() => () => {
     if (dialog?.open) lockScroll(false);
+    letGo();
   });
 </script>
 
@@ -98,7 +119,7 @@
   class:wide
   aria-labelledby={title ? uid : undefined}
   oncancel={onCancel}
-  onclick={onBackdrop}
+  onclick={onClick}
 >
   <div class="panel" bind:this={panel} style:--drag="{drag}px" class:dragging={pointer !== null}>
     <div
@@ -109,7 +130,8 @@
       onpointercancel={onUp}
       aria-hidden="true"
     ></div>
-    <header class:bare={hideTitle}>
+    <!-- svelte-ignore a11y_no_static_element_interactions -->
+    <header class:bare={hideTitle} onpointerdown={onDown} onpointermove={onMove} onpointerup={onUp} onpointercancel={onUp}>
       <h2 id={uid} class:visually-hidden={hideTitle}>{title}</h2>
       <IconButton icon={X} label={t("common.close")} size="sm" bordered={false} onclick={requestClose} />
     </header>
@@ -170,9 +192,10 @@
   .closing .panel {
     animation: sheet-down calc(var(--d-sheet) * 0.8) var(--ease-io) both;
   }
+  /* La poignée laisse libre le coin de la croix. */
   .grip {
     position: absolute;
-    inset: 0 0 auto;
+    inset: 0 25% auto;
     height: 28px;
     touch-action: none;
     cursor: grab;
@@ -194,6 +217,7 @@
     justify-content: space-between;
     gap: 12px;
     padding: 22px 12px 6px var(--gutter);
+    touch-action: none;
   }
   header.bare {
     justify-content: flex-end;
@@ -242,6 +266,7 @@
     }
     header {
       padding-top: 16px;
+      touch-action: auto;
     }
   }
 

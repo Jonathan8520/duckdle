@@ -15,15 +15,15 @@ Un jeu pour reconnaître le trait des dessinateurs des BD Canards et Souris (Bar
 - **8 cases, 9 dessinateurs.** Chaque dessinateur n'est la bonne réponse qu'une fois : l'un des neuf est un leurre, et les réponses déjà données sont grisées.
 - **15 secondes par case.** 100 points par bonne réponse, plus un bonus de rapidité (jusqu'à 100) tant que la barre est jaune, soit 7,5 secondes.
 - **La case s'ouvre sur un détail puis s'élargit.** La bande du haut de la planche (titre, crédits) reste cachée jusqu'à la réponse ; la page entière se dévoile ensuite, avec le titre et le lien vers Inducks.
-- **Défi du jour** : les mêmes cases pour tout le monde, une seule tentative, résultat à partager. Les **défis précédents** se rejouent sans toucher à la série.
-- **Partie libre**, par étagères : *Pour commencer* (Débutant, Tous, Canards, Souris), *Époques* (avant 1980, 1980 à 1999, depuis 2000), *Par pays* (les dessinateurs d'un pays, dès qu'il en a vingt avec assez de planches) et *Autrement* : le kiosque du pays de la langue choisie (tout ce qui y a paru depuis vingt ans) et les histoires Egmont. Les kiosques des autres pays restent jouables par leur adresse.
+- **Défi du jour** : les mêmes cases pour tout le monde, une seule tentative, résultat à partager. Un défi quitté en route se reprend là où il s'est arrêté (la case ouverte compte comme ratée) ; une case dont l'image ne vient pas se réessaie, ou se passe sans compter comme une erreur. Les **défis précédents** se rejouent sans toucher à la série.
+- **Partie libre**, par étagères : *Pour commencer* (Débutant, Tous, Canards, Souris), *Époques* (avant 1980, 1980 à 1999, depuis 2000), *Par pays* (les dessinateurs d'un pays, dès qu'il en a vingt avec assez de planches) et *Publications* : le kiosque du pays de la langue choisie (tout ce qui y a paru depuis vingt ans) et les histoires Egmont. Les kiosques des autres pays restent jouables par leur adresse.
 - Dans chaque mode : **Jouer**, **Entraînement sans chrono** (ni points ni statistiques, pour regarder chaque case), **Réviser mes points faibles** (une partie centrée sur les dessinateurs les moins reconnus, une fois six d'entre eux rencontrés) et **Voir leurs planches**.
 - **L'atelier** : quelques planches de chaque dessinateur, par mode, avec recherche par n'importe lequel de ses noms.
 - **Défi entre amis** : un lien qui rejoue exactement les mêmes cases, avec le score à battre.
 - **Stats** : séries, record par mode, médailles, dessinateurs les mieux et les moins reconnus.
 - **Profil** : compte facultatif (pseudo et mot de passe) pour retrouver sa progression sur un autre appareil, langue, thème clair, sombre ou automatique.
 - **Onze langues** : français, anglais, italien, allemand, espagnol, portugais (Brésil), néerlandais, danois, norvégien, suédois et finnois. Les titres des histoires s'affichent dans la langue choisie quand Inducks en connaît une traduction.
-- **Une appli** : barre d'onglets en bas sur téléphone, installable (manifeste, icônes, raccourcis) ; une fois ouverte, elle se rouvre hors ligne avec ses résultats (les cases, servies par Inducks, demandent une connexion). Clavier : touches 1 à 9 pour répondre, Entrée pour la case suivante, Échap pour quitter la partie.
+- **Une appli** : barre d'onglets en bas sur téléphone, installable (manifeste, icônes, raccourcis) ; une fois ouverte, elle se rouvre hors ligne avec ses résultats (les cases, servies par Inducks, demandent une connexion). Le bouton Retour du téléphone ferme d'abord la fenêtre ouverte et demande avant de quitter une partie. Clavier : touches 1 à 9 pour répondre, Entrée pour la case suivante, Échap pour quitter la partie.
 
 ## Quelles cases
 

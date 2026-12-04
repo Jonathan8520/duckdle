@@ -3,20 +3,23 @@
   // palier, les dessinateurs que l'on reconnaît le mieux et ceux qui piègent.
   import Award from "@lucide/svelte/icons/award";
   import CircleUser from "@lucide/svelte/icons/circle-user-round";
+  import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Histogram from "../ui/Histogram.svelte";
   import Avatar from "../ui/Avatar.svelte";
   import Button from "../ui/Button.svelte";
   import { loadMeta, allPeople, type Meta, type People } from "../lib/data.svelte";
-  import { normalizeMode, modeName } from "../lib/modes";
-  import { getState, medalFor, nextMedal, bestStreak } from "../lib/store";
+  import { currentMode, modeNameById } from "../lib/modes";
+  import { getState, medalFor, nextMedal, bestStreak, type ModeStats } from "../lib/store";
   import { progress, streak } from "../lib/progress.svelte";
-  import { session } from "../lib/online.svelte";
+  import { session, accountsOpen } from "../lib/online.svelte";
   import { previousDay } from "../lib/dates";
   import { href } from "../lib/router.svelte";
   import { t, formatNumber } from "../lib/i18n.svelte";
 
   let meta = $state.raw<Meta | null>(null);
   let people = $state.raw<People>({});
+  // L'invitation à créer un compte n'a de sens que si les comptes sont ouverts.
+  let open = $state(false);
   $effect(() => {
     let alive = true;
     loadMeta()
@@ -25,6 +28,7 @@
     allPeople()
       .then((p) => alive && (people = p))
       .catch(() => {});
+    accountsOpen().then((value) => alive && (open = value));
     return () => {
       alive = false;
     };
@@ -56,50 +60,65 @@
     return { played: days.length, spread, average, today };
   });
 
-  const modes = $derived(
-    (meta?.modes || [])
-      .map(normalizeMode)
-      .filter((m) => saved.modes[m.id]?.played)
-      .map((m) => {
-        const st = saved.modes[m.id];
+  // Tous les modes joués, y compris ceux qui ne sont plus proposés : leurs parties comptent
+  // dans les totaux du haut, elles doivent aussi apparaître ici.
+  const modes = $derived.by(() => {
+    if (!meta) return [];
+    // Un mode renommé depuis (ancien identifiant) rejoint le mode qui l'a remplacé.
+    const merged = new Map<string, { retired: boolean; st: ModeStats }>();
+    for (const [id, st] of Object.entries(saved.modes)) {
+      if (!st.played) continue;
+      const now = currentMode(meta, id);
+      const key = now?.id ?? id;
+      const row = merged.get(key);
+      if (row) {
+        const a = row.st;
+        row.st = { played: a.played + st.played, best: Math.max(a.best, st.best), total: a.total + st.total, correct: a.correct + st.correct, rounds: a.rounds + st.rounds, fast: a.fast + st.fast };
+      } else merged.set(key, { retired: !now, st: { ...st } });
+    }
+    return [...merged]
+      .map(([id, { retired, st }]) => {
         const medal = medalFor(st.correct);
         const next = nextMedal(st.correct);
-        return { mode: m, st, medal, next, progress: next ? Math.min(1, st.correct / next.need) : 1 };
+        return { id, name: modeNameById(meta, id) || id, retired, st, medal, next, progress: next ? Math.min(1, st.correct / next.need) : 1 };
       })
-      .sort((a, b) => b.st.played - a.st.played),
-  );
+      .sort((a, b) => Number(a.retired) - Number(b.retired) || b.st.played - a.st.played);
+  });
 
   const eye = $derived.by(() => {
     // Un dessinateur sorti du jeu depuis (plus de nom connu) n'apparaît plus dans les listes.
     const known = (code: string) => Object.keys(people).length === 0 || Boolean(people[code]);
+    // Classement prudent : 4 sur 4 ne passe pas devant 29 sur 30.
     const ranked = Object.entries(saved.artists)
       .filter(([code, a]) => a.seen >= 3 && known(code))
-      .map(([code, a]) => ({ code, rate: a.right / a.seen, seen: a.seen }))
-      .sort((a, b) => b.rate - a.rate || b.seen - a.seen);
+      .map(([code, a]) => ({ code, rate: a.right / a.seen, score: (a.right + 1) / (a.seen + 2), seen: a.seen }))
+      .sort((a, b) => b.score - a.score || b.seen - a.seen);
     if (ranked.length < 3) return null;
-    // Deux listes sans doublon : la meilleure moitié d'un côté, le reste de l'autre.
-    const top = ranked.slice(0, Math.min(5, Math.ceil(ranked.length / 2)));
+    // Seuils fixes : on ne « piège » pas à 75 %, on n'est pas « reconnu » à 40 %.
+    const top = ranked.filter((e) => e.rate >= 0.6).slice(0, 5);
     const worst = ranked
-      .slice(top.length)
+      .filter((e) => e.rate < 0.5)
       .reverse()
-      .filter((e) => e.rate < 1)
       .slice(0, 5);
+    if (!top.length && !worst.length) return null;
     return { top, worst };
   });
 
   const percent = (n: number) => t("stats.percent", { n: Math.round(n) });
+  const pitch = $derived(!session.user && open && totals.played > 0);
 </script>
 
 <div class="page">
   <header class="head">
     <div>
       <h1 class="title">{t("stats.title")}</h1>
-      <p class="lede">{t("stats.private")}</p>
+      {#if !pitch}<p class="lede">{t("stats.private")}</p>{/if}
     </div>
-    {#if !session.user}
+    {#if pitch}
       <a class="account" href={href("profile")}>
         <CircleUser size={22} strokeWidth={2.2} aria-hidden="true" />
         <span>{t("account.pitch_short")}</span>
+        <ChevronRight size={20} strokeWidth={2.4} aria-hidden="true" />
       </a>
     {/if}
   </header>
@@ -126,7 +145,7 @@
             <div><dt>{t("stats.daily_average")}</dt><dd class="display num">{formatNumber(daily.average)}</dd></div>
           </dl>
           {#if daily.played >= 3}
-            <Histogram values={daily.spread} mine={daily.today} caption={t("stats.daily_chart")} />
+            <Histogram values={daily.spread} mine={daily.today} caption={t("stats.daily_chart")} describe={(k, n) => t("stats.hist_item", { k, n })} mineNote={t("stats.hist_today")} />
           {/if}
         </section>
       {/if}
@@ -135,19 +154,20 @@
         <section class="block" aria-labelledby="mode-stats">
           <h2 id="mode-stats" class="section-title">{t("stats.by_mode")}</h2>
           <ul class="modes">
-            {#each modes as row (row.mode.id)}
-              <li class="mode">
+            {#each modes as row (row.id)}
+              <li class="mode" class:retired={row.retired}>
                 <div class="mode-head">
                   <span class="mode-name">
-                    {#if row.medal}<span class="medal {row.medal.id}" title={t(`medal.${row.medal.id}`)}><Award size={16} strokeWidth={2.4} aria-hidden="true" /></span>{:else}<span class="medal none" aria-hidden="true"></span>{/if}
-                    {modeName(row.mode)}
+                    {#if row.medal}<span class="medal {row.medal.id}" role="img" aria-label={t(`medal.${row.medal.id}`)} title={t(`medal.${row.medal.id}`)}><Award size={16} strokeWidth={2.4} aria-hidden="true" /></span>{:else}<span class="medal none" aria-hidden="true"></span>{/if}
+                    {row.name}
                   </span>
                   <span class="record num">{t("stats.record", { n: formatNumber(row.st.best) })}</span>
                 </div>
+                <!-- La barre et la phrase au-dessus disent la même chose : où en est la prochaine médaille. -->
+                <p class="goal num">{row.next ? t("stats.goal", { medal: t(`medal.${row.next.id}`), n: formatNumber(row.st.correct), need: formatNumber(row.next.need) }) : t("stats.all_medals")}</p>
                 <span class="meter" aria-hidden="true"><span style:--p={row.progress}></span></span>
                 <p class="note">
-                  {t("stats.found", { n: row.st.correct, total: row.st.rounds })}
-                  {row.next ? t("stats.next_medal", { medal: t(`medal.${row.next.id}`), n: row.next.need }) : t("stats.all_medals")}
+                  {t("stats.found", { n: row.st.correct, total: row.st.rounds })}{#if row.retired}{" · "}{t("stats.retired")}{/if}
                 </p>
               </li>
             {/each}
@@ -156,16 +176,18 @@
       {/if}
 
       {#if eye}
-        <section class="block eye" aria-label={t("stats.best")}>
+        <section class="block eye" aria-label={t(eye.top.length ? "stats.best" : "stats.worst")}>
           <div class="lists">
-            <div>
-              <h2 class="section-title">{t("stats.best")}</h2>
-              <ul class="people">
-                {#each eye.top as e (e.code)}
-                  <li><Avatar artist={people[e.code]} size={34} /><span class="who">{people[e.code]?.name || e.code}</span><b class="num good">{percent(e.rate * 100)}</b></li>
-                {/each}
-              </ul>
-            </div>
+            {#if eye.top.length}
+              <div>
+                <h2 class="section-title">{t("stats.best")}</h2>
+                <ul class="people">
+                  {#each eye.top as e (e.code)}
+                    <li><Avatar artist={people[e.code]} size={34} /><span class="who">{people[e.code]?.name || e.code}</span><b class="num good">{percent(e.rate * 100)}</b></li>
+                  {/each}
+                </ul>
+              </div>
+            {/if}
             {#if eye.worst.length}
               <div>
                 <h2 class="section-title">{t("stats.worst")}</h2>
@@ -220,12 +242,25 @@
     align-items: center;
     gap: 10px;
     padding: 12px 14px;
-    border: var(--line) dashed var(--ink-3);
+    border: var(--line) solid var(--ink);
     border-radius: var(--r-ctl);
+    background: var(--surface);
     color: var(--ink);
     font-weight: 700;
     font-size: 15px;
     text-decoration: none;
+    transition: background-color var(--d-state) var(--ease-out);
+  }
+  .account > :global(svg) {
+    flex: none;
+  }
+  .account > span {
+    flex: 1;
+  }
+  @media (hover: hover) {
+    .account:hover {
+      background: var(--paper-2);
+    }
   }
   .empty {
     display: flex;
@@ -336,7 +371,7 @@
   }
   .mode-head {
     display: flex;
-    align-items: baseline;
+    align-items: center;
     justify-content: space-between;
     gap: 12px;
   }
@@ -376,10 +411,18 @@
     background: #c98a4b;
     color: #16130e;
   }
+  .goal {
+    margin-top: 8px;
+    font-size: 14px;
+    font-weight: 700;
+  }
+  .retired .mode-name {
+    color: var(--ink-2);
+  }
   .meter {
     display: block;
     height: 8px;
-    margin-top: 10px;
+    margin-top: 6px;
     border: var(--line) solid var(--ink);
     border-radius: var(--r-pill);
     background: var(--paper-2);
@@ -406,10 +449,11 @@
     display: grid;
     gap: 28px;
   }
+  /* Même écart que les colonnes du dessus, pour que les bords s'alignent. */
   @container (min-width: 560px) {
     .lists {
       grid-template-columns: 1fr 1fr;
-      gap: 32px;
+      gap: 28px 48px;
     }
   }
   .people {

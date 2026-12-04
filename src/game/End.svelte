@@ -20,6 +20,7 @@
   import Share2 from "@lucide/svelte/icons/share-2";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Swords from "@lucide/svelte/icons/swords";
+  import Play from "@lucide/svelte/icons/play";
   import Timer from "@lucide/svelte/icons/timer";
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
   import Trophy from "@lucide/svelte/icons/trophy";
@@ -54,15 +55,20 @@
     // La partie a été envoyée (les statistiques du jour l'incluent ensuite).
     sent?: Promise<unknown> | null;
     crowd?: Promise<Map<string, PanelStat>> | null;
+    // Partie de révision (points faibles du joueur).
+    review?: boolean;
   }
-  let { setup, people, mode, score, rows, total, already = false, partial = false, best = 0, sent = null, crowd = null }: Props = $props();
+  let { setup, people, mode, score, rows, total, already = false, partial = false, best = 0, sent = null, crowd = null, review = false }: Props = $props();
 
   const correct = $derived(rows.filter((r) => r.correct).length);
   const daily = $derived(setup.kind === "daily" || setup.kind === "archive");
-  const record = $derived(setup.kind === "mode" && !setup.zen && !already && best > 0 && score > best);
+  // Partie classique d'un mode (ni entraînement, ni révision) : record et défi à un ami.
+  const plain = $derived(setup.kind === "mode" && !setup.zen && !review);
+  const record = $derived(plain && !already && best > 0 && score > best);
 
   const kicker = $derived.by(() => {
     if (setup.zen) return t("end.kicker.practice", { mode });
+    if (review) return t("game.kicker.review", { mode });
     if (setup.kind === "daily") return t("end.kicker.daily", { n: setup.number ?? "", mode });
     if (setup.kind === "archive") return t("end.kicker.archive", { n: setup.number ?? "", date: formatDate(setup.day || "", { day: "numeric", month: "long" }), mode });
     if (setup.kind === "challenge") return t("end.kicker.challenge", { mode });
@@ -77,7 +83,8 @@
     if (correct >= total - 2) return t("end.verdict.great");
     if (correct >= total / 2) return t("end.verdict.good");
     if (correct >= 2) return t("end.verdict.ok");
-    return t("end.verdict.hard");
+    // Déjà en Débutant : le conseil mène à l'atelier plutôt qu'au mode où l'on est.
+    return setup.modeId === "debutant" ? t("end.verdict.hard_beginner") : t("end.verdict.hard");
   });
 
   const challengeNote = $derived.by(() => {
@@ -107,10 +114,11 @@
     return () => cancelAnimationFrame(frame);
   });
 
-  // Prochain défi : compte à rebours (défi du jour déjà joué).
+  // Prochain défi : compte à rebours (défi du jour, juste fini ou déjà joué).
+  const nextDaily = $derived(setup.kind === "daily");
   let left = $state(secondsUntilMidnight());
   $effect(() => {
-    if (!already) return;
+    if (!nextDaily) return;
     const timer = setInterval(() => (left = secondsUntilMidnight()), 15_000);
     return () => clearInterval(timer);
   });
@@ -147,27 +155,39 @@
     if (row.correct) return "";
     if (row.timeout) return t("end.timeout");
     const name = row.guess ? people[row.guess]?.name || row.guess : null;
+    // « Ta réponse : X » (et non « tu as répondu X », qu'on lit comme répondre à quelqu'un).
     return name ? t("end.answered", { name }) : t("game.wrong");
   }
 
   function open(index: number): void {
     const slides = rows.map((row) => {
-      const note = row.correct ? (row.points ? `${t("game.right")}, +${formatNumber(row.points)}` : t("game.right")) : answerLine(row);
+      const note = row.correct ? (row.points && !setup.zen ? `${t("game.right")}, +${formatNumber(row.points)}` : t("game.right")) : answerLine(row);
       return pageSlide(row.item, people, { note, tone: row.correct ? "good" : "bad" });
     });
     openGallery(slides, index);
   }
 
-  async function report(outcome: "shared" | "copied" | "failed"): Promise<void> {
+  async function report(outcome: "shared" | "copied" | "failed" | "cancelled"): Promise<void> {
     if (outcome === "copied") toast(t("common.copied"), { tone: "good" });
     else if (outcome === "failed") toast(t("common.share_failed"), { tone: "bad" });
   }
 
+  // Défi du jour : lien vers le défi du jour ; défi passé : lien vers ce jour-là.
   function shareDaily(): void {
-    const head = setup.number ? t("share.daily_head", { n: setup.number }) : "Duckdle";
-    const marks = rows.map((r) => (r.correct ? "■" : "□")).join("");
+    const archive = setup.kind === "archive" && setup.day;
+    const head = !setup.number
+      ? "Duckdle"
+      : archive
+        ? t("share.archive_head", { n: setup.number, date: formatDate(setup.day || "", { day: "numeric", month: "long" }) })
+        : t("share.daily_head", { n: setup.number });
+    const marks = rows.map((r) => (r.correct ? "■" : r.skipped ? "▫" : "□")).join("");
     const text = `${head}\n${t("share.line", { mode, points: t("common.points", { n: score }) })}\n${marks}`;
-    shareOrCopy(text, `${siteBase()}#/jour`).then(report);
+    shareOrCopy(text, `${siteBase()}${archive ? href("daily", setup.day || "") : "#/jour"}`).then(report);
+  }
+
+  // Après le défi d'un ami : lui dire son score (ses cases, il les connaît déjà).
+  function sendScore(): void {
+    shareOrCopy(t("share.challenge_reply", { points: t("common.points", { n: score }), mode }), siteBase()).then(report);
   }
 
   function challengeFriend(): void {
@@ -175,9 +195,7 @@
     shareOrCopy(text, challengeLink({ modeId: setup.modeId, artists: setup.artists, rounds: setup.rounds, day: setup.day }, score)).then(report);
   }
 
-  const replayHref = $derived(
-    setup.kind === "mode" ? href(setup.zen ? "practice" : "play", setup.modeId) : setup.kind === "archive" && setup.day ? href("daily", setup.day) : null,
-  );
+  const replayHref = $derived(setup.kind === "mode" ? href(setup.zen ? "practice" : review ? "review" : "play", setup.modeId) : null);
 </script>
 
 <article class="end">
@@ -198,11 +216,11 @@
       </p>
       {#if record}
         <p class="record"><Trophy size={16} strokeWidth={2.4} aria-hidden="true" />{t("end.record")}</p>
-      {:else if setup.kind === "mode" && !setup.zen && best > 0}
+      {:else if plain && best > 0}
         <p class="best">{t("home.record", { n: formatNumber(Math.max(best, score)) })}</p>
       {/if}
       {#if challengeNote}<p class="challenge">{challengeNote}</p>{/if}
-      {#if already}
+      {#if nextDaily}
         <p class="next-daily"><Timer size={16} strokeWidth={2.4} aria-hidden="true" />{t("daily.next", { time: countdown })}</p>
       {/if}
     </header>
@@ -210,17 +228,13 @@
     <div class="actions">
       {#if daily}
         <Button variant="primary" size="lg" icon={Share2} onclick={shareDaily}>{t("end.share")}</Button>
-        {#if replayHref}
-          <Button variant="outline" size="lg" icon={RotateCcw} href={replayHref}>{t("end.replay")}</Button>
-        {:else}
-          <Button variant="outline" size="lg" icon={CalendarDays} href={href("archive")}>{t("home.archives.title")}</Button>
-        {/if}
-      {:else if setup.zen}
+        <Button variant="outline" size="lg" icon={CalendarDays} href={href("archive")}>{t("home.archives.title")}</Button>
+      {:else if setup.zen || review}
         <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
-        <Button variant="outline" size="lg" icon={Timer} href={href("play", setup.modeId)}>{t("end.play_for_real")}</Button>
+        <Button variant="outline" size="lg" icon={Timer} href={href("play", setup.modeId)}>{review ? t("end.play_normal") : t("end.play_for_real")}</Button>
       {:else if setup.kind === "challenge"}
-        <Button variant="primary" size="lg" icon={Swords} onclick={challengeFriend}>{t("end.challenge_back")}</Button>
-        <Button variant="outline" size="lg" href="#/">{t("common.home")}</Button>
+        <Button variant="primary" size="lg" icon={Play} href={href("play", setup.modeId)}>{t("end.play_mode")}</Button>
+        <Button variant="outline" size="lg" icon={Share2} onclick={sendScore}>{t("end.send_score")}</Button>
       {:else}
         <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
         <Button variant="outline" size="lg" icon={Swords} onclick={challengeFriend}>{t("end.challenge_friend")}</Button>
@@ -238,7 +252,7 @@
           {/if}
         </p>
         <p class="crowd-sub">{t("end.crowd.summary", { n: stats.players, average: t("common.points", { n: Math.round(stats.average) }) })}</p>
-        <div class="chart"><Histogram values={stats.correct} mine={correct} caption={t("end.crowd.chart")} /></div>
+        <div class="chart"><Histogram values={stats.correct} mine={correct} caption={t("end.crowd.chart")} describe={(k, n) => t("end.crowd.hist_item", { k, n })} mineNote={t("end.crowd.mine")} /></div>
       </section>
     {/if}
   </div>
@@ -256,14 +270,16 @@
               <span class="index num">{i + 1}</span>
             </button>
             <div class="about">
-              <p class="who">{people[row.item.artist]?.name || row.item.artist}</p>
-              <p class="story serif">{storyTitle(row.item) || t("common.untitled")}{#if row.item.year}<span class="year">, {row.item.year}</span>{/if}</p>
+              <p class="who">{people[row.item.artist]?.name || row.item.artist}{#if row.item.year}<span class="year"> · {row.item.year}</span>{/if}</p>
+              <p class="story serif">{storyTitle(row.item) || t("common.untitled")}</p>
               {#if answer}<p class="answer">{answer}</p>{/if}
               {#if share !== undefined}<p class="share">{t("end.crowd.panel", { percent: t("stats.percent", { n: share }) })}</p>{/if}
             </div>
-            <span class="points num" class:zero={!row.correct}>
-              {row.correct ? (row.points ? `+${formatNumber(row.points)}` : t("game.right")) : "0"}
-            </span>
+            {#if !setup.zen}
+              <span class="points num" class:zero={!row.correct}>
+                {row.correct ? (row.points ? `+${formatNumber(row.points)}` : t("game.right")) : "0"}
+              </span>
+            {/if}
           </li>
         {/each}
       </ol>
@@ -451,18 +467,21 @@
     font-size: 16px;
     line-height: 1.2;
   }
+  /* Le titre tient sur deux lignes au plus ; l'année est à côté du dessinateur, jamais coupée. */
   .story {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
     margin-top: 1px;
+    overflow: hidden;
     font-size: 16px;
     line-height: 1.25;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
+    text-wrap: balance;
   }
   .year {
-    font-family: var(--f-text);
-    font-style: normal;
     color: var(--ink-3);
+    font-weight: 600;
     font-size: 14px;
   }
   .answer {
@@ -544,14 +563,7 @@
       grid-auto-flow: column;
       column-gap: 40px;
     }
-    .story {
-      display: -webkit-box;
-      -webkit-box-orient: vertical;
-      -webkit-line-clamp: 2;
-      line-clamp: 2;
-      white-space: normal;
-      text-wrap: balance;
-    }
+
   }
   @keyframes mark-in {
     from {

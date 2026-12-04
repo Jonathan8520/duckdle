@@ -14,7 +14,7 @@ test("l'accueil montre le défi du jour et les modes", async ({ page, errors }) 
   await expect(page.locator(".shelf .name").first()).toHaveText("Italie");
   await expect(page.locator(".shelf")).not.toContainText("Dessinateurs :");
   // Un seul kiosque : celui du pays de la langue.
-  await page.getByRole("tab", { name: "Autrement" }).click();
+  await page.getByRole("tab", { name: "Publications" }).click();
   await expect(page.locator(".shelf .name")).toHaveText(["Kiosque : France", "Les histoires Egmont"]);
   expect(errors).toEqual([]);
 });

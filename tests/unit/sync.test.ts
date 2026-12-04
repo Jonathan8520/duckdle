@@ -112,8 +112,8 @@ describe("synchronisation de la progression", () => {
     const started = "2026-10-13";
     const first: RoundResult[] = [{ itemId: "x", answer: "Cas", guess: "Cas", correct: true, timeout: false, base: 100, bonus: 40 }];
     use("A");
-    store.saveDailyProgress(started, { mode: "it", results: [] });
-    store.saveDailyProgress(started, { mode: "it", results: first });
+    store.saveDailyProgress(started, { mode: "it", results: [], started: 0 });
+    store.saveDailyProgress(started, { mode: "it", results: first, started: 1 });
     expect(store.getAccount().dirty).toBeTruthy();
     await syncProgress(me, rpc);
     expect(remote!.state.daily[started]?.partial).toBe(true);
@@ -125,9 +125,9 @@ describe("synchronisation de la progression", () => {
     use("A");
     hooks.afterLoad = async () => {
       hooks.afterLoad = null;
-      store.saveDailyProgress(started, { mode: "it", results: [...first, { ...first[0], itemId: "y" }] });
+      store.saveDailyProgress(started, { mode: "it", results: [...first, { ...first[0], itemId: "y" }], started: 2 });
     };
-    store.saveDailyProgress(started, { mode: "it", results: first });
+    store.saveDailyProgress(started, { mode: "it", results: first, started: 1 });
     await syncProgress(me, rpc);
     expect(store.getState().daily[started].marks).toHaveLength(2);
     expect(remote!.state.daily[started].marks).toHaveLength(2);

@@ -17,11 +17,17 @@
     answer: string | null;
     guess: string | null;
     disabled: boolean;
+    // Avant la première case : les noms se lisent, mais ne se touchent pas encore.
+    idle?: boolean;
     showKeys: boolean;
     pressed?: string | null;
     onguess: (code: string) => void;
   }
-  let { artists, people, used, answer, guess, disabled, showKeys, pressed = null, onguess }: Props = $props();
+  let { artists, people, used, answer, guess, disabled, idle = false, showKeys, pressed = null, onguess }: Props = $props();
+
+  // Nom de famille en plusieurs mots et long (« Cañizares Sanchez ») : il prend deux lignes et
+  // le prénom s'efface dans une tuile étroite ; les initiales viennent alors du nom affiché.
+  const isLong = (last: string) => last.includes(" ") && last.length > 13;
 
   // Longueurs utiles pour que le texte tienne dans la tuile (voir .first et .last).
   function fit(first: string, last: string): string {
@@ -30,7 +36,7 @@
   }
 </script>
 
-<div class="tiles" role="group" aria-label={t("game.artists")}>
+<div class="tiles" class:idle role="group" aria-label={t("game.artists")}>
   {#each artists as code, i (code)}
     {@const artist = people[code]}
     {@const right = answer === code}
@@ -50,7 +56,7 @@
       aria-label={past ? `${artist?.name || code}, ${t(past.correct ? "game.used_right" : "game.used_wrong", { n: past.n })}` : undefined}
       onclick={() => onguess(code)}
     >
-      {#if showKeys && !past && answer === null}<span class="key" aria-hidden="true">{i + 1}</span>{/if}
+      {#if showKeys && !idle && !past && answer === null}<span class="key" aria-hidden="true">{i + 1}</span>{/if}
       <span class="face">
         {#if right}
           <span class="mark good"><Check size={22} strokeWidth={3} aria-hidden="true" /></span>
@@ -62,10 +68,10 @@
             {t("game.used", { n: past.n })}
           </span>
         {:else}
-          <Avatar {artist} />
+          <Avatar {artist} label={isLong(last) ? last : undefined} />
         {/if}
       </span>
-      <span class="name" class:long={last.includes(" ") && last.length > 10} style={fit(first, last)}>
+      <span class="name" class:long={isLong(last)} style={fit(first, last)}>
         {#if first}<span class="first">{first}</span>{/if}
         <span class="last">{last}</span>
       </span>
@@ -129,6 +135,12 @@
   }
   .tile:disabled {
     cursor: default;
+  }
+  /* Écran de départ : tuiles à plat, plus pâles, pour ne pas inviter à toucher. */
+  .idle .tile {
+    border-color: var(--ink-3);
+    box-shadow: none;
+    color: var(--ink-2);
   }
   .key {
     position: absolute;
@@ -334,6 +346,15 @@
   @media (prefers-reduced-motion: reduce) {
     .wrong {
       animation: none;
+    }
+  }
+  /* Contraste élevé : la bonne réponse en trait plein et épais, la mauvaise en pointillés. */
+  @media (forced-colors: active) {
+    .right {
+      border: 4px solid Highlight;
+    }
+    .wrong {
+      border: 3px dashed Mark;
     }
   }
 </style>

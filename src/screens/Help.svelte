@@ -32,6 +32,8 @@
       { label: t("mode.practice"), text: t("about.practice") },
       { label: t("mode.review"), text: t("about.review") },
       { label: t("atelier.title"), text: t("about.atelier") },
+      { label: t("streak.title"), text: t("about.streak") },
+      { label: t("about.medals_label"), text: t("about.medals") },
     ];
   });
 </script>
@@ -252,6 +254,12 @@
     .credits {
       display: block;
       grid-column: auto;
+    }
+  }
+  /* Le raccourci clavier ne concerne que les écrans avec souris et clavier. */
+  @media not ((hover: hover) and (pointer: fine)) {
+    .keys {
+      display: none;
     }
   }
 </style>

@@ -6,6 +6,7 @@
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import ImageOff from "@lucide/svelte/icons/image-off";
   import { gallery, lockPage } from "../lib/ui.svelte";
+  import { holdOverlay } from "../lib/router.svelte";
   import { t } from "../lib/i18n.svelte";
 
   let dialog: HTMLDialogElement;
@@ -16,7 +17,13 @@
   let zoomWidth = $state(0);
   let status = $state<"loading" | "ready" | "broken">("loading");
   let drag = $state(0);
+  // Glissé vers le bas pour fermer (px).
+  let pull = $state(0);
   let direction = $state(0);
+  // Entrée d'historique de la visionneuse ouverte (le bouton retour la ferme), et l'élément
+  // qui avait la main avant elle.
+  let release: (() => void) | null = null;
+  let opener: HTMLElement | null = null;
 
   const slide = $derived(gallery.slides[gallery.index]);
   const many = $derived(gallery.slides.length > 1);
@@ -24,14 +31,21 @@
   $effect(() => {
     if (gallery.open && !dialog.open) {
       closing = false;
+      pull = 0;
+      opener = document.activeElement instanceof HTMLElement && document.activeElement !== document.body ? document.activeElement : null;
       dialog.showModal();
       lockPage(true);
+      release = holdOverlay(() => (gallery.open = false));
     } else if (!gallery.open && dialog.open && !closing) {
       closing = true;
+      release?.();
+      release = null;
       setTimeout(() => {
         closing = false;
         dialog.close();
         lockPage(false);
+        if (opener?.isConnected) opener.focus({ preventScroll: true });
+        opener = null;
       }, 180);
     }
   });
@@ -87,24 +101,38 @@
     });
   }
 
-  // Glisser horizontalement (sans zoom) pour changer de planche.
+  // Sans zoom : glisser de côté pour changer de planche, vers le bas pour fermer.
   let pointer: number | null = null;
   let startX = 0;
+  let startY = 0;
+  let axis: "x" | "y" | null = null;
   function onDown(event: PointerEvent): void {
-    if (zoomed || !many || event.pointerType === "mouse") return;
+    if (zoomed || event.pointerType === "mouse") return;
     pointer = event.pointerId;
     startX = event.clientX;
+    startY = event.clientY;
+    axis = null;
     drag = 0;
+    pull = 0;
   }
   function onMove(event: PointerEvent): void {
     if (pointer !== event.pointerId) return;
-    drag = event.clientX - startX;
+    const dx = event.clientX - startX;
+    const dy = event.clientY - startY;
+    if (!axis && Math.hypot(dx, dy) > 10) axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+    if (axis === "x" && many) drag = dx;
+    else if (axis === "y") pull = Math.max(0, dy);
   }
   function onUp(event: PointerEvent): void {
     if (pointer !== event.pointerId) return;
     pointer = null;
+    if (pull > 110) {
+      close();
+      return;
+    }
     if (drag < -60) go(1);
     else if (drag > 60) go(-1);
+    pull = 0;
     setTimeout(() => (drag = 0));
   }
 </script>
@@ -115,6 +143,9 @@
   bind:this={dialog}
   class="lightbox"
   class:closing
+  class:pulling={pull > 0}
+  style:--pull="{pull}px"
+  style:--fade={Math.min(pull / 600, 0.6)}
   aria-label={slide?.title || t("game.frame_full")}
   oncancel={(event) => {
     event.preventDefault();
@@ -201,10 +232,15 @@
     color: #f2ecdf;
     overflow: hidden;
   }
+  /* Une seule colonne, jamais plus large que l'écran (un long titre ne l'élargit pas). */
   .lightbox[open] {
     display: grid;
     grid-template-rows: auto minmax(0, 1fr) auto;
+    grid-template-columns: minmax(0, 1fr);
     animation: fade-in 200ms var(--ease-out) both;
+  }
+  .lightbox.pulling {
+    background: rgb(15 13 10 / calc(1 - var(--fade)));
   }
   .lightbox.closing {
     animation: fade-out 180ms var(--ease-out) both;
@@ -249,14 +285,17 @@
     opacity: 0.25;
     cursor: default;
   }
+  /* La planche tient dans la place laissée par la barre et la légende : rien n'est coupé. */
   .stage {
     position: relative;
     display: grid;
+    grid-template: minmax(0, 1fr) / minmax(0, 1fr);
     place-items: center;
     min-height: 0;
     padding: 8px 12px;
     overflow: hidden;
-    touch-action: pan-y pinch-zoom;
+    /* Les glissés (côté, bas) sont pour la visionneuse ; le pincement reste au navigateur. */
+    touch-action: pinch-zoom;
   }
   .stage.zoomed {
     display: block;
@@ -281,7 +320,10 @@
   }
   .page.ready {
     opacity: 1;
-    transform: translateX(var(--drag));
+    transform: translate(var(--drag), var(--pull, 0px));
+  }
+  .pulling .page {
+    transition: opacity 220ms var(--ease-out);
   }
   .zoomed .page {
     height: auto;
@@ -355,11 +397,14 @@
     color: #f08a7c;
   }
   .title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
     font-size: 20px;
     line-height: 1.15;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .meta {
     margin-top: 3px;

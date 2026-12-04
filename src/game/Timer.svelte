@@ -11,8 +11,10 @@
     running: boolean;
     // Manche jouée ou en pause : la barre reste où elle s'est arrêtée.
     stopped: boolean;
+    // Temps écoulé : la barre est vide et le compte à zéro.
+    out?: boolean;
   }
-  let { elapsed, running, stopped }: Props = $props();
+  let { elapsed, running, stopped, out = false }: Props = $props();
 
   let fill: HTMLSpanElement;
   let seconds = $state(ROUND_MS / 1000);
@@ -28,7 +30,11 @@
 
   $effect(() => {
     if (!running) {
-      if (!stopped) {
+      if (stopped && out) {
+        seconds = 0;
+        late = true;
+        if (fill) fill.style.transform = "scaleX(0)";
+      } else if (!stopped) {
         seconds = ROUND_MS / 1000;
         late = false;
         if (fill) fill.style.transform = "scaleX(1)";
@@ -110,5 +116,11 @@
   }
   .urgent .seconds {
     color: var(--red);
+  }
+  @media (forced-colors: active) {
+    .fill {
+      background: Highlight;
+      forced-color-adjust: none;
+    }
   }
 </style>

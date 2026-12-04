@@ -94,6 +94,12 @@
     --gutter: 40px;
   }
 }
+@media (min-width: 2200px) {
+  :root {
+    --page-max: 1760px;
+    --gutter: 56px;
+  }
+}
 
 /* Sombre : une salle d'impression la nuit. Le papier devient carbone chaud, l'encre devient
    papier ; le jaune reste l'action, le bleu s'éclaircit pour rester lisible. */

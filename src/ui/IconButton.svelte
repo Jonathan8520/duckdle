@@ -41,9 +41,16 @@
     border-color: var(--ink);
     background: var(--surface);
   }
+  /* Petit à l'œil, mais 44 px sous le doigt. */
   .sm {
+    position: relative;
     width: 36px;
     height: 36px;
+  }
+  .sm::before {
+    content: "";
+    position: absolute;
+    inset: -4px;
   }
   .icon-btn:active:not(:disabled) {
     transform: scale(0.94);

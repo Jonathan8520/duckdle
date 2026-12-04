@@ -96,8 +96,8 @@ body { width: 1200px; height: 630px; background: ${PAPER}; color: ${INK}; font-f
   <div>
     <div class="brand">${tile({ size: 96, inset: 0.7 })}<span class="word">Duckdle</span></div>
     <div class="rule"></div>
-    <p class="ask">Who drew this panel?</p>
-    <p class="sub">One Disney comics panel · nine artists · fifteen seconds</p>
+    <p class="ask">Qui a dessiné cette case&#8239;?</p>
+    <p class="sub">Une case de BD Disney,<br>neuf dessinateurs, quinze secondes</p>
   </div>
   <div class="marks">${MARKS.map((m) => `<span class="mark ${m}">${m === "ko" ? cross : m === "time" ? "" : check}</span>`).join("")}</div>
 </div>

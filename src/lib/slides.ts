@@ -8,7 +8,7 @@ export function pageSlide(item: Item, people: People, { note = "", tone = null a
   return {
     src: imageUrl(item),
     title: storyTitle(item) || t("common.untitled"),
-    meta: [name, item.year, item.issue].filter(Boolean).join(" · "),
+    meta: [name, item.year].filter(Boolean).join(" · "),
     link: storyUrl(item.story),
     note,
     tone,

@@ -129,7 +129,8 @@ export const artistUrl = (code: string) => `https://inducks.org/creator.php?c=${
 
 export function lifeSpan(artist: Artist | undefined): string {
   if (!artist?.born) return "";
-  return artist.died ? `${artist.born}–${artist.died}` : String(artist.born);
+  // Vivant : « 1947– », une date de naissance qu'on ne prend pas pour une date de début.
+  return artist.died ? `${artist.born}–${artist.died}` : `${artist.born}–`;
 }
 
 // Titres d'histoires dans la langue choisie (le titre français est déjà dans les données).

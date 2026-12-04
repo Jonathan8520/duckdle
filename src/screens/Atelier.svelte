@@ -1,6 +1,8 @@
 <script lang="ts" module>
-  // Dernière recherche, gardée quand on change de mode ou qu'on revient à l'atelier.
+  // Dernière recherche, et longueur de liste déjà montrée : gardées quand on change de mode ou
+  // qu'on revient à l'atelier (la page se rouvre là où on l'avait laissée).
   let lastQuery = "";
+  let lastLimit = 0;
 </script>
 
 <script lang="ts">
@@ -11,6 +13,9 @@
   import Play from "@lucide/svelte/icons/play";
   import ExternalLink from "@lucide/svelte/icons/external-link";
   import X from "@lucide/svelte/icons/x";
+  import CloudOff from "@lucide/svelte/icons/cloud-off";
+  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import Button from "../ui/Button.svelte";
   import Avatar from "../ui/Avatar.svelte";
   import ComicImage from "../ui/ComicImage.svelte";
   import ModePicker from "../ui/ModePicker.svelte";
@@ -19,7 +24,7 @@
   import { findMode, modeShelves, modeName } from "../lib/modes";
   import { artistStats, MIN_ARTIST_ATTEMPTS } from "../lib/online.svelte";
   import { pageSlide } from "../lib/slides";
-  import { openGallery } from "../lib/ui.svelte";
+  import { openGallery, recall } from "../lib/ui.svelte";
   import { savedMode } from "../lib/prefs";
   import { href, silentReplace } from "../lib/router.svelte";
   import { t, countryName, orOffline } from "../lib/i18n.svelte";
@@ -35,19 +40,30 @@
   let data = $state.raw<ModeData | null>(null);
   let crowd = $state.raw(new Map<string, { attempts: number; found: number }>());
   let failed = $state(false);
-  let current = $state(untrack(() => modeId) || savedMode());
+  // Les planches du mode n'arrivent pas : l'en-tête et le choix du mode restent là.
+  let modeFailed = $state(false);
+  let attempt = $state(0);
+  let modeAttempt = $state(0);
+  // Le mode de l'adresse, sinon celui qu'on regardait dans l'atelier, sinon celui de la partie libre.
+  let current = $state(untrack(() => modeId) || recall.atelier || savedMode());
   let query = $state(lastQuery);
-  let limit = $state(STEP);
+  let limit = $state(untrack(() => current) === recall.atelier ? Math.max(STEP, lastLimit) : STEP);
   let picking = $state(false);
 
   $effect(() => {
+    attempt;
     let alive = true;
+    failed = false;
     Promise.all([loadMeta(), allPeople(), loadTitles()])
       .then(([m, p]) => {
         if (!alive) return;
         meta = m;
         people = p;
-        if (!findMode(m, current)) current = findMode(m, "debutant") ? "debutant" : m.modes[0].id;
+        if (!findMode(m, current)) {
+          // Mode inconnu ou retiré : Débutant, et l'adresse le dit.
+          current = findMode(m, "debutant") ? "debutant" : m.modes[0].id;
+          if (modeId) silentReplace(href("atelier", current));
+        }
       })
       .catch(() => alive && (failed = true));
     artistStats().then((stats) => alive && (crowd = stats));
@@ -59,19 +75,35 @@
   // Le mode choisi : ses dessinateurs et leurs planches.
   $effect(() => {
     const id = current;
+    modeAttempt;
     if (!meta) return;
     let alive = true;
     data = null;
+    modeFailed = false;
     loadMode(id)
       .then((d) => alive && (data = d))
-      .catch(() => alive && (failed = true));
+      .catch(() => alive && (modeFailed = true));
     return () => {
       alive = false;
     };
   });
 
+  // Le réseau revient : on recharge ce qui avait échoué, sans attendre un geste.
+  $effect(() => {
+    const again = () => {
+      if (failed) attempt += 1;
+      else if (modeFailed) modeAttempt += 1;
+    };
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
+  });
+
   $effect(() => {
     lastQuery = query;
+  });
+  $effect(() => {
+    lastLimit = limit;
+    if (meta) recall.atelier = current;
   });
 
   const mode = $derived(findMode(meta, current));
@@ -153,7 +185,9 @@
 </script>
 
 {#if failed}
-  <Empty title={t("problem.title")} text={orOffline(t("home.empty"))} />
+  <Empty icon={CloudOff} title={t("problem.title")} text={orOffline(t("problem.network"))}>
+    <Button variant="ink" icon={RotateCcw} onclick={() => (attempt += 1)}>{t("game.retry")}</Button>
+  </Empty>
 {:else}
   <div class="page">
     <header class="head">
@@ -162,8 +196,7 @@
     </header>
 
     <div class="tools">
-      <button class="picker" type="button" onclick={() => (picking = true)} aria-haspopup="dialog">
-        <span class="visually-hidden">{t("free.pick")} :</span>
+      <button class="picker" type="button" onclick={() => (picking = true)} aria-haspopup="dialog" aria-label={mode ? `${t("free.change", { mode: modeName(mode) })}, ${t("common.artists", { n: mode.artists })}` : t("free.pick")}>
         <span class="thumb" aria-hidden="true">{#if mode?.cover}<ComicImage image={mode.cover} position="50% 58%" zoom={1.5} />{/if}</span>
         <span class="picked">
           <span class="picked-name">{mode ? modeName(mode) : ""}</span>
@@ -193,6 +226,13 @@
       </p>
     {/if}
 
+    {#if modeFailed}
+      <div class="trouble" role="alert">
+        <CloudOff size={24} strokeWidth={2.2} aria-hidden="true" />
+        <p>{orOffline(t("problem.network"))}</p>
+        <Button variant="ink" icon={RotateCcw} onclick={() => (modeAttempt += 1)}>{t("game.retry")}</Button>
+      </div>
+    {:else}
     <ol class="artists" aria-busy={!data}>
       {#if !data}
         {#each { length: 4 } as _, i (i)}
@@ -219,7 +259,7 @@
               <ul class="pages">
                 {#each a.pages.slice(0, 5) as item, k (item.id)}
                   <li>
-                    <button class="page-thumb" type="button" onclick={() => open(a, k)} aria-label={t("atelier.page_of", { name: a.name })}>
+                    <button class="page-thumb" type="button" onclick={() => open(a, k)} aria-label={t("atelier.page_n", { k: k + 1, total: a.pages.length, name: a.name })}>
                       <ComicImage image={item.image} position="50% 45%" zoom={1.15} />
                     </button>
                   </li>
@@ -230,11 +270,12 @@
         {/each}
       {/if}
     </ol>
+    {/if}
     {#if data && shown.length < matches.length}
       <div class="sentinel" use:more aria-hidden="true"></div>
     {/if}
     {#if data && matches.length}
-      <p class="count">{t("common.artists", { n: matches.length })} · {t("atelier.stories", { n: matches.reduce((sum, a) => sum + a.count, 0) })}</p>
+      <p class="count">{t("atelier.in_mode", { count: `${t("common.artists", { n: matches.length })} · ${t("atelier.stories", { n: matches.reduce((sum, a) => sum + a.count, 0) })}` })}</p>
     {/if}
   </div>
 {/if}
@@ -608,6 +649,27 @@
     .artist,
     .ghost {
       animation: none;
+    }
+  }
+  .trouble {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    padding: 48px 0;
+    color: var(--ink-2);
+    text-align: center;
+  }
+  /* Téléphone couché : la barre d'outils ne reste plus collée en haut, le titre rétrécit. */
+  @media (max-height: 500px) {
+    .tools {
+      position: static;
+    }
+    .title {
+      font-size: 40px;
+    }
+    .lede {
+      display: none;
     }
   }
 </style>

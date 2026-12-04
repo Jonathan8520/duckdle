@@ -2,7 +2,7 @@
   // Retour d'une page secondaire (Comment jouer) : à l'écran d'avant s'il y en a un dans
   // l'appli, sinon à la page d'où elle dépend.
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
-  import { router, go } from "../lib/router.svelte";
+  import { goBack } from "../lib/router.svelte";
   import { t } from "../lib/i18n.svelte";
 
   let { fallback }: { fallback: string } = $props();
@@ -10,8 +10,7 @@
   function back(event: MouseEvent): void {
     if (event.metaKey || event.ctrlKey || event.shiftKey || event.button !== 0) return;
     event.preventDefault();
-    if (router.previous) history.back();
-    else go(fallback);
+    goBack(fallback);
   }
 </script>
 

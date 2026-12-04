@@ -2,8 +2,9 @@
   // Visage d'un dessinateur : sa photo d'Inducks si elle existe, sinon ses initiales.
   import { initials, photoUrl, type Artist } from "../lib/data.svelte";
 
-  // Sans taille donnée : la variable CSS --avatar du parent (40 px par défaut).
-  let { artist, size }: { artist: Artist | undefined; size?: number } = $props();
+  // Sans taille donnée : la variable CSS --avatar du parent (40 px par défaut). label : le
+  // nom dont tirer les initiales, s'il n'est pas affiché en entier à côté.
+  let { artist, size, label }: { artist: Artist | undefined; size?: number; label?: string } = $props();
   const photo = $derived(photoUrl(artist));
   let loaded = $state(false);
   let failed = $state(false);
@@ -15,7 +16,7 @@
 </script>
 
 <span class="avatar" style:--size={size ? `${size}px` : undefined} aria-hidden="true">
-  <b class:gone={loaded}>{initials(artist?.name || "?")}</b>
+  <b class:gone={loaded}>{initials(label || artist?.name || "?")}</b>
   {#if photo && !failed}
     <img src={photo} alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer" class:loaded onload={() => (loaded = true)} onerror={() => (failed = true)} />
   {/if}

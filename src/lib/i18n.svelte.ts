@@ -177,7 +177,16 @@ export function formatDate(key: string, options: Intl.DateTimeFormatOptions): st
   const id = `${locale()}|${JSON.stringify(options)}`;
   if (!dateFormats.has(id)) dateFormats.set(id, new Intl.DateTimeFormat(locale(), options));
   const [y, m, d] = key.split("-").map(Number);
-  return dateFormats.get(id)!.format(new Date(y, m - 1, d));
+  const format = dateFormats.get(id)!;
+  const date = new Date(y, m - 1, d);
+  // En français, le premier du mois s'écrit « 1er ».
+  if (d === 1 && options.day === "numeric" && locale().startsWith("fr")) {
+    return format
+      .formatToParts(date)
+      .map((part) => (part.type === "day" ? `${part.value}er` : part.value))
+      .join("");
+  }
+  return format.format(date);
 }
 
 export function capitalize(text: string): string {

@@ -25,10 +25,11 @@
 </script>
 
 <section class="free" aria-labelledby="free-title">
-  <span class="thumb" aria-hidden="true">{#if mode.cover}<ComicImage image={mode.cover} position="50% 58%" zoom={1.5} />{/if}</span>
+  <!-- La vignette lance aussi la partie (le bouton rond reste le seul arrêt au clavier). -->
+  <a class="thumb" href={href("play", mode.id)} tabindex="-1" aria-hidden="true">{#if mode.cover}<ComicImage image={mode.cover} position="50% 58%" zoom={1.5} />{/if}</a>
   <div class="what">
     <h2 id="free-title" class="title">{t("free.title")}</h2>
-    <button class="picker" type="button" onclick={() => (picking = true)} aria-haspopup="dialog" aria-label="{t('free.pick')} : {modeName(mode)}">
+    <button class="picker" type="button" onclick={() => (picking = true)} aria-haspopup="dialog" aria-label={t("free.change", { mode: modeName(mode) })}>
       <span class="name">{modeName(mode)}</span>
       <ChevronDown size={18} strokeWidth={2.4} aria-hidden="true" />
     </button>
@@ -74,8 +75,8 @@
     align-items: center;
     gap: 4px;
     max-width: 100%;
-    min-height: 32px;
-    margin-top: 2px;
+    min-height: 44px;
+    margin: -4px 0 -6px;
     color: var(--ink-2);
     font-weight: 700;
     font-size: 15px;

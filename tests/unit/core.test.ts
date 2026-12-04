@@ -100,13 +100,13 @@ describe("progression", () => {
 
   it("enregistre un défi commencé, puis le termine", () => {
     const day = "2026-12-02";
-    store.saveDailyProgress(day, { mode: "m", results: [round("a", "CB", true, 40)] });
+    store.saveDailyProgress(day, { mode: "m", results: [round("a", "CB", true, 40)], started: 1 });
     expect(store.dailyResult(day)).toMatchObject({ score: 140, partial: true, marks: ["ok"] });
     store.recordGame({ kind: "daily", mode: "m", day, score: 240, results: [round("a", "CB", true, 40), round("b", "DR", true, 0)] });
     expect(store.dailyResult(day)).toMatchObject({ score: 240, marks: ["ok", "ok"] });
     expect(store.dailyResult(day)?.partial).toBeUndefined();
     // Une fois terminé, plus rien ne le remplace.
-    store.saveDailyProgress(day, { mode: "m", results: [] });
+    store.saveDailyProgress(day, { mode: "m", results: [], started: 0 });
     expect(store.dailyResult(day)?.score).toBe(240);
   });
 
@@ -134,5 +134,48 @@ describe("noms sur les tuiles", () => {
     expect(splitName("Cèsar Ferioli Pelaez")).toEqual(["Cèsar", "Ferioli Pelaez"]);
     expect(splitName("José Maria Millet Lopez")).toEqual(["José Maria", "Millet Lopez"]);
     expect(splitName("Paulo Renato da Costa Noely")).toEqual(["Paulo Renato", "da Costa Noely"]);
+  });
+});
+
+describe("dates en français", () => {
+  it("écrit le premier du mois « 1er »", async () => {
+    const { formatDate } = await import("../../src/lib/i18n.svelte");
+    expect(formatDate("2026-12-01", { weekday: "long", day: "numeric", month: "long" })).toBe("mardi 1er décembre");
+    expect(formatDate("2026-12-02", { day: "numeric", month: "long" })).toBe("2 décembre");
+  });
+});
+
+describe("défi du jour interrompu", () => {
+  it("compte la case laissée ouverte comme ratée", () => {
+    expect(store.shownMarks({ marks: ["ok", "ko"], partial: true, started: 2 })).toEqual(["ok", "ko", "time"]);
+    expect(store.shownMarks({ marks: ["ok", "ko"], partial: true, started: 1 })).toEqual(["ok", "ko"]);
+    expect(store.shownMarks({ marks: ["ok", "ko"], started: 5 })).toEqual(["ok", "ko"]);
+  });
+
+  it("garde la case ouverte sur l'autre appareil à la fusion", () => {
+    const here = store.blank();
+    const there = store.blank();
+    here.daily["2026-12-03"] = { score: 100, mode: "m", marks: ["ok"], partial: true, started: 0 };
+    there.daily["2026-12-03"] = { score: 100, mode: "m", marks: ["ok"], partial: true, started: 1 };
+    store.mergeMaps(here, there);
+    expect(here.daily["2026-12-03"].started).toBe(1);
+  });
+});
+
+describe("modes renommés", () => {
+  it("retrouve le mode proposé sous un ancien identifiant", async () => {
+    const { currentMode } = await import("../../src/lib/modes");
+    const base = { name: "", blurb: "", artists: 0, items: 0, stories: 0, faces: [] };
+    const meta = {
+      modes: [
+        { ...base, id: "it", kind: "country", countries: ["it"] },
+        { ...base, id: "lu-it", kind: "kiosk", countries: ["it"] },
+        { ...base, id: "canards", kind: "universe", countries: [] },
+      ],
+    } as unknown as Parameters<typeof currentMode>[0];
+    expect(currentMode(meta, "pays-it")?.id).toBe("it");
+    expect(currentMode(meta, "lu-it")?.id).toBe("lu-it");
+    expect(currentMode(meta, "francais")).toBeNull();
+    expect(currentMode(meta, "souris")).toBeNull();
   });
 });

@@ -5,6 +5,9 @@
 }
 
 html {
+  /* Barre de défilement toujours là (barres classiques de Windows) : passer d'un écran qui
+     défile à un écran qui ne défile pas ne décale plus l'en-tête. */
+  overflow-y: scroll;
   -webkit-text-size-adjust: 100%;
   text-size-adjust: 100%;
   -webkit-tap-highlight-color: transparent;

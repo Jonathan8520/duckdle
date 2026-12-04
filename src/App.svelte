@@ -1,4 +1,5 @@
 <script lang="ts">
+  import { untrack } from "svelte";
   import { router, go } from "./lib/router.svelte";
   import { shell } from "./lib/ui.svelte";
   import { t } from "./lib/i18n.svelte";
@@ -23,9 +24,49 @@
     if (route.id !== view.id) view = { ...route };
   });
 
+  // Nouvel écran : en haut, ou là où on l'avait laissé (retour, onglet déjà visité). Les
+  // données arrivent parfois après l'écran : on attend que la page soit assez longue.
   $effect(() => {
     view.id;
+    const y = untrack(() => router.scroll);
     window.scrollTo({ top: 0, behavior: "instant" as ScrollBehavior });
+    if (!y) return;
+    let frames = 0;
+    let stopped = false;
+    const stop = () => (stopped = true);
+    const events = ["wheel", "touchstart", "keydown", "pointerdown"] as const;
+    for (const name of events) window.addEventListener(name, stop, { passive: true, once: true });
+    const tick = () => {
+      if (stopped) return;
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      if (max >= y || frames++ > 90) window.scrollTo({ top: Math.min(y, max), behavior: "instant" as ScrollBehavior });
+      else requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+    return () => {
+      stopped = true;
+      for (const name of events) window.removeEventListener(name, stop);
+    };
+  });
+
+  // Titre de l'onglet : celui de l'écran (historique du navigateur, lecteurs d'écran).
+  const TITLES: Partial<Record<string, string>> = { archive: "past.title", atelier: "atelier.title", stats: "stats.title", profile: "tab.profile", help: "about.title" };
+  $effect(() => {
+    const key = view.name === "daily" ? (view.arg ? "past.title" : "daily.title") : TITLES[view.name];
+    document.title = key ? `${t(key)} · Duckdle` : t("app.title");
+  });
+
+  // Après une navigation (pas au premier affichage), le focus passe au contenu : le clavier et
+  // les lecteurs d'écran repartent du nouvel écran. La partie gère son propre focus.
+  let first = true;
+  $effect(() => {
+    view.id;
+    if (first) {
+      first = false;
+      return;
+    }
+    if (["play", "practice", "review", "daily", "challenge"].includes(untrack(() => view.name))) return;
+    document.getElementById("main")?.focus({ preventScroll: true });
   });
 
   // Arrivée directe sur #/fin (page rechargée après une partie) : retour à l'accueil.
@@ -86,6 +127,10 @@
   }
   .skip:focus-visible {
     transform: none;
+  }
+  /* Le contenu reçoit le focus après une navigation : pas de cadre autour de toute la page. */
+  main:focus {
+    outline: none;
   }
   main {
     display: block;

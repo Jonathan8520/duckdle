@@ -120,6 +120,18 @@ export function findMode(meta: Meta | null, id: string): ModeInfo | null {
   return m ? normalizeMode(m) : null;
 }
 
+// Le mode proposé aujourd'hui sous un ancien identifiant (« pays-it » devenu « it ») : même
+// genre, mêmes pays. Les sélections sans pays ne se devinent pas.
+export function currentMode(meta: Meta | null, id: string): ModeInfo | null {
+  const found = findMode(meta, id);
+  if (found || !meta) return found;
+  const guess = known(id);
+  if (!guess?.countries.length) return null;
+  const same = (codes: string[]) => [...codes].sort().join() === [...guess.countries].sort().join();
+  const match = meta.modes.map(normalizeMode).find((m) => m.kind === guess.kind && same(m.countries));
+  return match || null;
+}
+
 export interface Shelf { key: string; label: string; modes: ModeInfo[] }
 
 // Le kiosque du joueur : celui du pays de sa langue. Les autres restent jouables par leur

@@ -6,7 +6,7 @@
   import type { Mark } from "../lib/store";
 
   interface Props {
-    marks: (Mark | "skip" | null)[];
+    marks: (Mark | null)[];
     total?: number;
     size?: "sm" | "md" | "lg";
     // Les cases s'impriment une à une.

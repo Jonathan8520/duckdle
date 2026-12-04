@@ -25,7 +25,8 @@
 
   const tone = $derived(result.correct ? "good" : result.timeout ? "late" : "bad");
   const title = $derived(storyTitle(result.item) || t("common.untitled"));
-  const meta = $derived([result.item.year, result.item.issue].filter(Boolean).join(" · "));
+  // L'année seulement : le numéro de la publication (code Inducks) est derrière le lien.
+  const meta = $derived(result.item.year ? String(result.item.year) : "");
   const artist = $derived(people[result.answer]);
   // Pays, et années de vie pour les dessinateurs disparus (« né en » se dirait mal dans toutes les langues).
   const about = $derived([countryName(artist?.country), artist?.died ? lifeSpan(artist) : ""].filter(Boolean).join(" · "));
@@ -66,7 +67,7 @@
   <div class="story">
     <div class="about">
       <p class="title serif">{title}</p>
-      <p class="meta">{meta}</p>
+      {#if meta}<p class="meta">{meta}</p>{/if}
     </div>
     <button class="link" type="button" onclick={onexpand} aria-label={t("game.frame_full")} title={t("game.frame_full")}>
       <Maximize size={18} strokeWidth={2.4} aria-hidden="true" />
@@ -164,10 +165,12 @@
   }
   .speed {
     margin-top: 3px;
+    max-width: 11ch;
     color: var(--ink-2);
     font-size: 13px;
     font-weight: 700;
-    white-space: nowrap;
+    line-height: 1.2;
+    text-align: right;
   }
   /* Carte très étroite (petits téléphones) : les points d'une bonne réponse passent sous le
      verdict, pour que « Bien vu » et le nom du dessinateur gardent leur ligne. */
@@ -190,7 +193,7 @@
   .story {
     display: flex;
     align-items: center;
-    gap: 8px;
+    gap: 10px;
     padding-top: 12px;
     border-top: var(--line) solid var(--rule);
   }
@@ -199,11 +202,13 @@
     min-width: 0;
   }
   .title {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
     font-size: 19px;
     line-height: 1.15;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
   }
   .meta {
     margin-top: 2px;
@@ -215,8 +220,8 @@
     display: grid;
     place-items: center;
     flex: none;
-    width: 40px;
-    height: 40px;
+    width: 44px;
+    height: 44px;
     border: var(--line) solid var(--ink);
     border-radius: 50%;
     color: var(--ink);

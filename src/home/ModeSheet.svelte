@@ -94,9 +94,21 @@
     gap: 10px;
     margin-top: 20px;
   }
+  /* Les actions secondaires restent l'une sous l'autre : leurs libellés ne sont jamais coupés. */
   .row {
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
     gap: 10px;
+  }
+  /* Téléphone couché : sans la planche, « Jouer » est visible dès l'ouverture. */
+  @media (max-height: 500px) {
+    .cover {
+      display: none;
+    }
+    .blurb {
+      margin-top: 0;
+    }
+    .actions {
+      margin-top: 14px;
+    }
   }
 </style>

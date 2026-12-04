@@ -12,12 +12,14 @@ export const PLAYED_KEY = "duckdle:played";
 const PLAYED_DAYS = 7;
 const SEEN_LIMIT = 400;
 
-export type Mark = "fast" | "ok" | "ko" | "time";
+// skip : case passée parce que son image ne se chargeait pas (ni juste ni fausse).
+export type Mark = "fast" | "ok" | "ko" | "time" | "skip";
 export type GameKind = "mode" | "daily" | "archive" | "challenge";
 
 export interface ModeStats { played: number; best: number; total: number; correct: number; rounds: number; fast: number }
 export interface ArtistStats { seen: number; right: number }
-export interface DayResult { score: number; mode: string; marks: Mark[]; picks?: (string | null)[]; points?: number[]; partial?: boolean }
+// started : dernière case commencée d'un défi en cours (pour le reprendre là où il en était).
+export interface DayResult { score: number; mode: string; marks: Mark[]; picks?: (string | null)[]; points?: number[]; partial?: boolean; started?: number }
 export interface State {
   v: 1;
   modes: Record<string, ModeStats>;
@@ -127,7 +129,8 @@ export function seenSet(): Set<string> {
   return new Set(load().seen);
 }
 
-export function markOf(result: Pick<RoundResult, "correct" | "timeout" | "bonus">): Mark {
+export function markOf(result: Pick<RoundResult, "correct" | "timeout" | "bonus" | "skipped">): Mark {
+  if (result.skipped) return "skip";
   if (!result.correct) return result.timeout ? "time" : "ko";
   return result.bonus >= 50 ? "fast" : "ok";
 }
@@ -145,6 +148,7 @@ function compact({ kind, mode, day, score, results }: GameRecord): GameRecord {
       guess: r.guess || null,
       correct: !!r.correct,
       timeout: !!r.timeout,
+      ...(r.skipped ? { skipped: true } : {}),
       base: r.base || 0,
       bonus: r.bonus || 0,
     })),
@@ -167,6 +171,8 @@ export function applyGame(s: State, { kind, mode, day, score, results }: GameRec
   m.best = Math.max(m.best, score);
   m.total += score;
   for (const r of results) {
+    // Case passée (image introuvable) : ni vue, ni comptée.
+    if (r.skipped) continue;
     m.rounds += 1;
     if (r.correct) m.correct += 1;
     if (r.bonus >= 50) m.fast += 1;
@@ -210,11 +216,11 @@ export function markSeen(ids: string[]): void {
 }
 
 // Progression du défi du jour, enregistrée case par case.
-export function saveDailyProgress(day: string, { mode, results }: { mode: string; results: RoundResult[] }): void {
+export function saveDailyProgress(day: string, { mode, results, started }: { mode: string; results: RoundResult[]; started: number }): void {
   const s = load();
   if (!day || (s.daily[day] && !s.daily[day].partial)) return;
   const score = results.reduce((total, r) => total + (r.correct ? r.base + r.bonus : 0), 0);
-  s.daily[day] = { score, mode, ...details(results), partial: true };
+  s.daily[day] = { score, mode, ...details(results), partial: true, started };
   save();
   markPlayed(day, s.daily[day]);
   // Le compte doit l'apprendre tout de suite : un défi commencé ici puis abandonné ne doit
@@ -226,6 +232,12 @@ export function saveDailyProgress(day: string, { mode, results }: { mode: string
   }
   listeners.forEach((fn) => fn({ kind: "daily", day, partial: true }));
   changed();
+}
+
+// Cases d'un défi à afficher : celle laissée ouverte d'un défi interrompu compte déjà comme ratée.
+export function shownMarks(result: Pick<DayResult, "marks" | "partial" | "started">): Mark[] {
+  const marks = result.marks || [];
+  return result.partial && (result.started ?? -1) >= marks.length ? [...marks, "time"] : marks;
 }
 
 export function dailyResult(day: string): DayResult | null {
@@ -316,6 +328,8 @@ export function mergeMaps(target: State, source: State): State {
     // Un défi fini l'emporte sur un défi interrompu ; entre deux interrompus, le plus avancé.
     const further = (result.marks?.length || 0) > (known?.marks?.length || 0);
     if (!known || (known.partial && (!result.partial || further))) target.daily[day] = result;
+    // À égalité, une case ouverte sur l'autre appareil reste ouverte : elle comptera comme ratée.
+    else if (known.partial && result.partial && !further && (result.started ?? -1) > (known.started ?? -1)) known.started = result.started;
   }
   for (const [day, result] of Object.entries(source.archives)) {
     const known = target.archives[day];

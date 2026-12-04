@@ -19,9 +19,12 @@
     const offset = (parseDay(today).getDay() + 6) % 7;
     const monday = addDays(today, -offset);
     const name = new Intl.DateTimeFormat(locale(), { weekday: "narrow" });
+    const long = new Intl.DateTimeFormat(locale(), { weekday: "long" });
     return Array.from({ length: 7 }, (_, i) => {
       const key = addDays(monday, i);
-      return { key, label: name.format(parseDay(key)), done: Boolean(played[key]), today: key === today, future: key > today };
+      const done = Boolean(played[key]);
+      const state = done ? "streak.day_done" : key === today ? "streak.day_today" : key > today ? "streak.day_future" : "streak.day_missed";
+      return { key, label: name.format(parseDay(key)), spoken: t(state, { day: long.format(parseDay(key)) }), done, today: key === today, future: key > today };
     });
   });
 </script>
@@ -39,10 +42,11 @@
       <li class:done={day.done} class:today={day.today} class:future={day.future}>
         <span class="box">{#if day.done}<Check size={14} strokeWidth={3.2} aria-hidden="true" />{/if}</span>
         <span class="label" aria-hidden="true">{day.label}</span>
+        <span class="visually-hidden">{day.spoken}</span>
       </li>
     {/each}
   </ol>
-  {#if days === 0}<p class="hint">{t("streak.none")}</p>{/if}
+  {#if days === 0}<p class="hint">{best > 0 ? t("streak.restart") : t("streak.none")}</p>{/if}
 </section>
 
 <style>

@@ -1,3 +1,9 @@
+<script lang="ts" module>
+  // Rayon de modes choisi et où il était défilé : retrouvés en revenant à l'accueil.
+  let lastShelf = "start";
+  let lastLeft = 0;
+</script>
+
 <script lang="ts">
   // Accueil : la date, le défi du jour, une partie libre, la série, puis tous les modes.
   import DailyCard from "../home/DailyCard.svelte";
@@ -6,9 +12,12 @@
   import ModeTile from "../home/ModeTile.svelte";
   import ModeSheet from "../home/ModeSheet.svelte";
   import Empty from "../ui/Empty.svelte";
+  import Button from "../ui/Button.svelte";
+  import Rich from "../ui/Rich.svelte";
+  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { loadMeta, loadDaily, allPeople, type Meta, type Daily, type ModeInfo, type People } from "../lib/data.svelte";
   import { modeShelves, findMode, modeName } from "../lib/modes";
-  import { dailyResult } from "../lib/store";
+  import { dailyResult, getState } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { liveStats, live, watchOnline } from "../lib/online.svelte";
   import { savedMode } from "../lib/prefs";
@@ -20,11 +29,23 @@
   let daily = $state.raw<Daily | null>(null);
   let people = $state.raw<People>({});
   let failed = $state(false);
+  let dailyFailed = $state(false);
   let games = $state<number | null>(null);
+  // Nouvel essai après un échec : les fichiers en erreur ne restent pas en cache.
+  let attempt = $state(0);
 
   $effect(() => {
+    attempt;
     let alive = true;
-    Promise.all([loadMeta(), loadDaily().catch(() => null)])
+    failed = false;
+    dailyFailed = false;
+    Promise.all([
+      loadMeta(),
+      loadDaily().catch(() => {
+        if (alive) dailyFailed = true;
+        return null;
+      }),
+    ])
       .then(([m, d]) => {
         if (!alive) return;
         meta = m;
@@ -63,10 +84,34 @@
     const timer = setInterval(() => (left = secondsUntilMidnight()), 20_000);
     return () => clearInterval(timer);
   });
-  const countdown = $derived(t("common.time_hm", { h: Math.floor(left / 3600), m: String(Math.floor((left % 3600) / 60)).padStart(2, "0") }));
+  // Minutes arrondies au-dessus : « 0 h 00 » ne s'affiche jamais, la dernière heure se dit en minutes.
+  const countdown = $derived.by(() => {
+    const minutes = Math.ceil(left / 60);
+    if (minutes >= 60) return t("common.time_hm", { h: Math.floor(minutes / 60), m: String(minutes % 60).padStart(2, "0") });
+    return t("common.time_m", { m: minutes });
+  });
+  // Tant qu'aucune partie n'est jouée, l'accueil dit en une phrase de quoi il s'agit.
+  const newcomer = $derived.by(() => {
+    progress.version;
+    const state = getState();
+    return Object.keys(state.daily).length === 0 && Object.values(state.modes).every((m) => !m.played);
+  });
+  const dailyStatus = $derived(!meta ? "loading" : game ? "ready" : dailyFailed ? "error" : "missing");
 
   const groups = $derived(modeShelves(meta));
-  let shelf = $state("start");
+  let shelf = $state(lastShelf);
+  function chooseShelf(key: string): void {
+    if (key === shelf) return;
+    shelf = lastShelf = key;
+    lastLeft = 0;
+  }
+  // Le rayon se rouvre à la même hauteur de défilement horizontal.
+  function keepLeft(node: HTMLElement) {
+    if (lastLeft) requestAnimationFrame(() => (node.scrollLeft = lastLeft));
+    const save = () => (lastLeft = node.scrollLeft);
+    node.addEventListener("scroll", save, { passive: true });
+    return { destroy: () => node.removeEventListener("scroll", save) };
+  }
   const shown = $derived(groups.find((g) => g.key === shelf)?.modes ?? groups[0]?.modes ?? []);
 
   let freeId = $state(savedMode());
@@ -83,22 +128,31 @@
 </script>
 
 {#if failed}
-  <Empty title={t("problem.title")} text={orOffline(t("home.empty"))} />
+  <Empty title={t("problem.title")} text={orOffline(t("problem.network"))}>
+    <Button variant="ink" icon={RotateCcw} onclick={() => (attempt += 1)}>{t("game.retry")}</Button>
+  </Empty>
 {:else}
   <div class="home">
     <h1 class="visually-hidden">Duckdle</h1>
     <p class="dateline">
       <span class="date">{dateLabel}</span>
-      <span class="next">{t("home.next_in", { time: countdown })}</span>
+      <span class="next">
+        {#if left < 60}{t("home.next_soon")}{:else}<Rich key="home.next_in">{#snippet time()}<span class="time">{countdown}</span>{/snippet}</Rich>{/if}
+      </span>
     </p>
+    {#if newcomer}
+      <p class="intro">{t("home.lede")} <a href="#/aide">{t("nav.help")}</a></p>
+    {/if}
 
     <div class="hero">
       <div class="main">
-        <DailyCard {number} mode={dailyMode ? modeName(dailyMode) : ""} {art} rounds={game?.rounds.length || 8} {done} missing={Boolean(daily) && !game} />
+        <DailyCard {number} mode={dailyMode ? modeName(dailyMode) : ""} {art} rounds={game?.rounds.length || 8} {done} status={dailyStatus} />
       </div>
       <div class="aside">
         {#if free}
           <FreePlay mode={free} {groups} onpick={(m) => (freeId = m.id)} />
+        {:else if !meta}
+          <div class="free-ghost" aria-hidden="true"></div>
         {/if}
         <div class="streak-box">
           <StreakCard />
@@ -111,7 +165,7 @@
         <h2 id="modes-title" class="section-title">{t("modes.title")}</h2>
         <div class="chips" role="tablist" aria-label={t("modes.title")}>
           {#each groups as group (group.key)}
-            <button class="chip" class:on={shelf === group.key} type="button" role="tab" aria-selected={shelf === group.key} onclick={() => (shelf = group.key)}>
+            <button class="chip" class:on={shelf === group.key} type="button" role="tab" aria-selected={shelf === group.key} onclick={() => chooseShelf(group.key)}>
               {group.label}
             </button>
           {/each}
@@ -119,7 +173,7 @@
       </div>
       {#key shelf}
         <div role="tabpanel">
-          <ul class="shelf">
+          <ul class="shelf" use:keepLeft>
             {#each shown as mode, i (mode.id)}
               <li style:--i={i}><ModeTile {mode} onopen={openMode} /></li>
             {/each}
@@ -137,7 +191,8 @@
         </p>
       {/if}
       {#if meta}<p>{t("home.data_date", { date: formatDate(meta.generated, { day: "numeric", month: "long", year: "numeric" }) })}</p>{/if}
-      <p>{t("home.credit")} <a href="#/aide">{t("nav.help")}</a></p>
+      <p>{t("home.credit")}</p>
+      <p><a class="help" href="#/aide">{t("nav.help")}</a></p>
     </footer>
   </div>
 {/if}
@@ -165,8 +220,32 @@
     letter-spacing: 0.06em;
     text-transform: uppercase;
   }
+  /* Le compte à rebours garde ses minuscules (« 14 h 20 ») et ne se coupe pas au milieu. */
   .next {
     color: var(--ink-2);
+    font-weight: 700;
+    letter-spacing: 0;
+    text-transform: none;
+  }
+  .time {
+    white-space: nowrap;
+  }
+  .intro {
+    max-width: 62ch;
+    margin: -4px 0 14px;
+    color: var(--ink-2);
+    font-size: 16px;
+    line-height: 1.4;
+  }
+  .intro a {
+    color: var(--ink);
+    font-weight: 800;
+    white-space: nowrap;
+  }
+  .free-ghost {
+    height: 88px;
+    border: var(--frame) solid var(--paper-2);
+    border-radius: var(--r-box);
   }
   .hero {
     display: grid;
@@ -210,8 +289,8 @@
   }
   .chip {
     flex: none;
-    height: 36px;
-    padding: 0 14px;
+    height: 40px;
+    padding: 0 16px;
     border: var(--line) solid var(--ink);
     border-radius: var(--r-pill);
     background: var(--surface);
@@ -265,6 +344,11 @@
     color: var(--ink-2);
     font-weight: 700;
   }
+  .help {
+    display: inline-block;
+    padding: 12px 0;
+    margin: -8px 0;
+  }
   .live {
     display: flex;
     align-items: center;
@@ -281,9 +365,35 @@
     background: var(--blue);
     animation: pulse 2s var(--ease-io) infinite;
   }
+  /* Très petit téléphone : deux tuiles entières, et la troisième qui dépasse pour inviter à glisser. */
+  @media (max-width: 359px) {
+    .shelf {
+      grid-auto-columns: minmax(124px, 40%);
+    }
+  }
   @media (min-width: 640px) {
     .shelf {
       grid-auto-columns: minmax(180px, 30%);
+    }
+    /* Tablette : partie libre et série côte à côte plutôt qu'étirées sur toute la largeur. */
+    .aside {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+      align-items: stretch;
+    }
+    .aside > :global(*) {
+      min-width: 0;
+    }
+  }
+  /* À la souris, une étagère qui défile de côté est difficile à parcourir : la grille, comme sur grand écran. */
+  @media (min-width: 640px) and (hover: hover) and (pointer: fine) {
+    .shelf {
+      grid-auto-flow: row;
+      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+      overflow: visible;
+      margin-right: 0;
+      margin-left: 0;
+      padding: 0 0 4px;
     }
   }
   @media (min-width: 900px) {
@@ -302,6 +412,7 @@
       flex: 1;
     }
     .aside {
+      display: flex;
       gap: 24px;
     }
     .streak-box {

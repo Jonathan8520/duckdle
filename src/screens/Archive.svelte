@@ -3,9 +3,11 @@
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Marks from "../ui/Marks.svelte";
   import Empty from "../ui/Empty.svelte";
+  import Button from "../ui/Button.svelte";
+  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import { loadMeta, loadDaily, type Meta, type Daily } from "../lib/data.svelte";
   import { modeNameById } from "../lib/modes";
-  import { dailyResult, archiveResult } from "../lib/store";
+  import { dailyResult, archiveResult, shownMarks } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { daysBetween } from "../lib/dates";
   import { href } from "../lib/router.svelte";
@@ -14,9 +16,12 @@
   let meta = $state.raw<Meta | null>(null);
   let daily = $state.raw<Daily | null>(null);
   let failed = $state(false);
+  let attempt = $state(0);
 
   $effect(() => {
+    attempt;
     let alive = true;
+    failed = false;
     Promise.all([loadMeta(), loadDaily()])
       .then(([m, d]) => {
         if (!alive) return;
@@ -40,13 +45,18 @@
     const groups: { key: string; label: string; rows: Row[] }[] = [];
     for (const day of days) {
       const game = daily.days[day];
-      const own = day === today ? dailyResult(day) : archiveResult(day) || dailyResult(day);
+      // Le résultat officiel (joué le jour même) passe avant une partie rejouée ensuite.
+      const official = dailyResult(day);
+      const replay = day === today || official ? null : archiveResult(day);
+      const own = official || replay;
       const row: Row = {
         day,
         today: day === today,
         n: daysBetween(daily.launch, day) + 1,
         mode: modeNameById(meta, game.mode),
         own,
+        marks: own ? shownMarks(own) : [],
+        replay: Boolean(replay),
         rounds: game.rounds.length,
       };
       const key = day.slice(0, 7);
@@ -66,12 +76,16 @@
     n: number;
     mode: string;
     own: ReturnType<typeof dailyResult>;
+    marks: ReturnType<typeof shownMarks>;
+    replay: boolean;
     rounds: number;
   }
 </script>
 
 {#if failed}
-  <Empty title={t("problem.title")} text={orOffline(t("daily.not_found"))} />
+  <Empty title={t("problem.title")} text={orOffline(t("problem.network"))}>
+    <Button variant="ink" icon={RotateCcw} onclick={() => (attempt += 1)}>{t("game.retry")}</Button>
+  </Empty>
 {:else}
   <div class="page">
     <header class="head">
@@ -81,6 +95,14 @@
 
     {#if daily && months.length === 0}
       <p class="lede">{t("past.first")}</p>
+    {/if}
+
+    {#if !daily}
+      <ol class="list ghost" aria-hidden="true">
+        {#each { length: 6 } as _, i (i)}
+          <li><span class="row"><span class="n bone"></span><span class="date bone"></span><span class="mode bone"></span></span></li>
+        {/each}
+      </ol>
     {/if}
 
     {#each months as month, m (month.key)}
@@ -94,8 +116,10 @@
                 <span class="date">{capitalize(formatDate(row.day, { weekday: "long", day: "numeric", month: "long" }))}</span>
                 <span class="mode">{row.mode}</span>
                 {#if row.own}
-                  <span class="marks"><Marks marks={row.own.marks} total={row.rounds} size="sm" /></span>
-                  <span class="status score num">{formatNumber(row.own.score)} {t("common.pts")}</span>
+                  <span class="status result">
+                    <Marks marks={row.marks} total={row.rounds} size="sm" />
+                    <span class="score num">{formatNumber(row.own.score)} {t("common.pts")}{#if row.replay}<span class="replay"> · {t("past.replayed")}</span>{/if}</span>
+                  </span>
                 {:else if row.today}
                   <span class="status"><span class="play">{t("past.today")}</span></span>
                 {:else}
@@ -165,11 +189,6 @@
     text-decoration: none;
     transition: background-color var(--d-state) var(--ease-out);
   }
-  .row.played {
-    grid-template-areas:
-      "n date marks chev"
-      "n mode status chev";
-  }
   @media (hover: hover) {
     .row:hover {
       background: var(--paper-2);
@@ -190,38 +209,41 @@
     text-decoration: underline 4px var(--yellow);
     text-underline-offset: 4px;
   }
+  /* Ni la date ni le mode ne se coupent au milieu d'un mot ; le mode passe à la ligne s'il le faut. */
   .date {
     grid-area: date;
     align-self: end;
     min-width: 0;
     font-weight: 800;
     font-size: 16px;
+    overflow-wrap: normal;
   }
   .mode {
     grid-area: mode;
     align-self: start;
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
     color: var(--ink-2);
     font-size: 14px;
-  }
-  .marks {
-    grid-area: marks;
-    justify-self: end;
-    align-self: end;
+    overflow-wrap: normal;
   }
   .status {
     grid-area: status;
     justify-self: end;
   }
-  .played .status {
-    align-self: start;
+  .result {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: 6px;
   }
   .score {
     font-weight: 800;
     font-size: 14px;
+    white-space: nowrap;
+  }
+  .replay {
+    color: var(--ink-3);
+    font-weight: 700;
   }
   .play {
     display: inline-block;
@@ -240,33 +262,33 @@
     font-weight: 700;
     white-space: nowrap;
   }
-  /* Téléphone : la date garde toute la largeur, les cases passent sous le mode. */
-  @media (max-width: 520px) {
-    .row,
-    .row.played {
-      grid-template-columns: 44px minmax(0, 1fr) auto;
+  /* Téléphone : la date et le mode gardent toute la largeur ; le résultat (ou « à jouer »)
+     passe sur sa propre ligne, dessous. */
+  @media (max-width: 560px) {
+    .row {
+      grid-template-columns: 44px minmax(0, 1fr);
       grid-template-areas:
-        "n date status"
-        "n mode status";
+        "n date"
+        "n mode"
+        "n status";
       column-gap: 12px;
+      row-gap: 2px;
     }
-    .row.played {
-      grid-template-areas:
-        "n date status"
-        "n mode status"
-        "n marks marks";
-    }
-    .played .status {
-      align-self: center;
-    }
-    .marks {
+    .status {
       justify-self: start;
       margin-top: 6px;
+    }
+    .result {
+      flex-direction: row;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 4px 12px;
     }
     .row > :global(svg) {
       display: none;
     }
     .n {
+      align-self: start;
       font-size: 28px;
     }
   }
@@ -284,39 +306,68 @@
     .list > li {
       display: grid;
     }
-    .row,
-    .row.played {
-      grid-template-columns: 56px minmax(0, 1fr) auto;
+    .row {
+      grid-template-columns: 56px minmax(0, 1fr);
       grid-template-areas:
-        "n date date"
-        "n mode mode"
-        "n status status";
+        "n date"
+        "n mode"
+        "n status";
       align-content: start;
       padding: 12px 8px 12px 4px;
-    }
-    .row.played {
-      grid-template-areas:
-        "n date date"
-        "n mode mode"
-        "n marks status";
     }
     .row > :global(svg) {
       display: none;
     }
-    .marks,
-    .status,
-    .played .status {
-      align-self: center;
+    .status {
+      justify-self: start;
       margin-top: 6px;
     }
-    .marks,
-    .status:not(.score) {
-      justify-self: start;
+    .result {
+      flex-direction: row;
+      align-items: center;
+      gap: 12px;
     }
   }
   @media (min-width: 1100px) {
     .list {
       grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+  }
+  .ghost .row {
+    pointer-events: none;
+  }
+  .bone {
+    display: block;
+    height: 14px;
+    border-radius: 4px;
+    background: var(--paper-2);
+    animation: breathe 1.4s var(--ease-io) infinite;
+  }
+  .ghost .n {
+    width: 36px;
+    height: 28px;
+    justify-self: end;
+  }
+  .ghost .date {
+    width: 60%;
+    height: 16px;
+  }
+  .ghost .mode {
+    width: 40%;
+    margin-top: 6px;
+  }
+  /* Téléphone couché : un titre plus petit, sans chapeau, pour voir la liste tout de suite. */
+  @media (max-height: 500px) {
+    .title {
+      font-size: 40px;
+    }
+    .head .lede {
+      display: none;
+    }
+  }
+  @keyframes breathe {
+    50% {
+      opacity: 0.5;
     }
   }
   @keyframes fade-up {
@@ -326,7 +377,8 @@
     }
   }
   @media (prefers-reduced-motion: reduce) {
-    .month {
+    .month,
+    .bone {
       animation: none;
     }
   }

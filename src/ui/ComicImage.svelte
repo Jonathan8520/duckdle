@@ -103,4 +103,13 @@
     mix-blend-mode: multiply;
     pointer-events: none;
   }
+  /* Contraste élevé (Windows) : la planche garde ses vraies couleurs au lieu d'un fond effacé. */
+  @media (forced-colors: active) {
+    .comic {
+      forced-color-adjust: none;
+    }
+    .duotone img {
+      mix-blend-mode: normal;
+    }
+  }
 </style>

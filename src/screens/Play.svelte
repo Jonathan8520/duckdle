@@ -13,12 +13,13 @@
   import Empty from "../ui/Empty.svelte";
   import Button from "../ui/Button.svelte";
   import { Engine, type Result } from "../lib/engine.svelte";
+  import type { Item } from "../lib/data.svelte";
   import { modeGame, weakArtists, findDaily, dailySetup, challengeSetup, type GameSetup } from "../lib/setup";
   import { loadMeta, allPeople, loadTitles, type ModeInfo, type People } from "../lib/data.svelte";
   import { findMode, modeName, modeNameById } from "../lib/modes";
   import { recordGame, markSeen, saveDailyProgress, dailyResult, getState, markOf, type DayResult } from "../lib/store";
   import { submitGame, panelStats, type PanelStat } from "../lib/online.svelte";
-  import { router, go, href, silentReplace, type Route } from "../lib/router.svelte";
+  import { go, goBack, href, silentReplace, type Route } from "../lib/router.svelte";
   import { dayKey } from "../lib/dates";
   import { t, formatDate, orOffline } from "../lib/i18n.svelte";
 
@@ -28,7 +29,7 @@
   type View =
     | { kind: "loading" }
     | { kind: "game"; engine: Engine | null }
-    | { kind: "end"; setup: Pick<GameSetup, "kind" | "modeId" | "day" | "number" | "target" | "zen" | "artists" | "rounds">; people: People; score: number; rows: Row[]; total: number; already?: boolean; partial?: boolean; best?: number; sent?: Promise<unknown> | null; crowdPromise?: Promise<Map<string, PanelStat>> | null }
+    | { kind: "end"; setup: Pick<GameSetup, "kind" | "modeId" | "day" | "number" | "target" | "zen" | "artists" | "rounds">; people: People; score: number; rows: Row[]; total: number; already?: boolean; partial?: boolean; best?: number; sent?: Promise<unknown> | null; crowdPromise?: Promise<Map<string, PanelStat>> | null; review?: boolean }
     | { kind: "problem"; problem: Problem };
 
   // Le jeu s'affiche tout de suite (squelette) sauf pour le défi du jour, qui peut aussi
@@ -120,6 +121,11 @@
     const done = found.today ? dailyResult(found.day) : null;
     const built = await dailySetup(found.day, today).catch(() => null);
     if (!alive) return;
+    // Défi du jour interrompu (page rechargée, appli fermée) : il reprend où il en était.
+    if (done?.partial && built && (done.marks?.length || 0) < built.rounds.length) {
+      run(built, done);
+      return;
+    }
     if (done) {
       showDone(found, done, built);
       return;
@@ -142,7 +148,7 @@
         guess: done.picks?.[i] ?? null,
         correct: mark === "ok" || mark === "fast",
         timeout: mark === "time",
-        skipped: false,
+        skipped: mark === "skip",
         points: done.points?.[i] ?? null,
         mark,
       }))
@@ -171,7 +177,25 @@
     if (alive) run(built);
   }
 
-  function run(built: GameSetup): void {
+  // Une case déjà jouée d'un défi interrompu, telle que le moteur la compte.
+  function replayed(item: Item, mark: DayResult["marks"][number] | undefined, pick: string | null | undefined, points: number | undefined): Result {
+    const correct = mark === "ok" || mark === "fast";
+    const total = correct ? points || 100 : 0;
+    return {
+      itemId: item.id,
+      answer: item.artist,
+      guess: pick ?? null,
+      correct,
+      timeout: mark === "time",
+      skipped: mark === "skip",
+      base: correct ? 100 : 0,
+      bonus: correct ? Math.max(0, total - 100) : 0,
+      elapsed: 0,
+      item,
+    };
+  }
+
+  function run(built: GameSetup, resumed: DayResult | null = null): void {
     // Meilleur score avant cette partie, pour annoncer un record.
     const best = getState().modes[built.modeId]?.best || 0;
     const crowdPromise = built.zen ? null : panelStats(built.rounds.map((item) => item.id));
@@ -192,24 +216,30 @@
       }
       return sent;
     };
-    // Une seule tentative au défi du jour : il compte dès la première case, même interrompu.
-    const progress = (results: Result[]) => {
-      if (built.kind === "daily" && built.day) saveDailyProgress(built.day, { mode: built.modeId, results });
+    // Une seule tentative au défi du jour : chaque case compte dès qu'elle s'affiche. Une case
+    // affichée puis quittée (page rechargée) compte comme ratée à la reprise.
+    const progress = (results: Result[], started: number) => {
+      if (built.kind === "daily" && built.day) saveDailyProgress(built.day, { mode: built.modeId, results, started });
     };
+    let first = true;
     const engine: Engine = new Engine(built, {
-      onRound: (index) => {
-        if (index !== 0) return;
-        // Le compte a pu apprendre entre-temps que ce défi a été joué sur un autre appareil.
-        if (built.kind === "daily" && built.day && dailyResult(built.day)) {
-          engine.destroy();
-          view = { kind: "loading" };
-          startDaily();
-          return;
+      onRound: () => {
+        if (first && built.kind === "daily" && built.day) {
+          first = false;
+          // Le compte a pu apprendre entre-temps que ce défi a été fini sur un autre appareil.
+          const known = dailyResult(built.day);
+          if (known && !known.partial) {
+            engine.destroy();
+            view = { kind: "loading" };
+            startDaily();
+            return;
+          }
         }
-        progress([]);
       },
+      // La case compte dès que son image s'affiche (pas pendant un chargement qui échoue).
+      onShow: (index) => progress(engine.results, index),
       onRoundEnd: (results) => {
-        progress(results);
+        progress(results, results.length - 1);
         if (results.length === built.rounds.length) save(engine.score, results);
       },
       onFinish: (score, results) => {
@@ -226,18 +256,29 @@
           best,
           sent,
           crowdPromise,
+          review: route.name === "review",
         };
       },
     });
+    if (resumed) {
+      const done = resumed.marks.map((mark, i) => replayed(built.rounds[i], mark, resumed.picks?.[i], resumed.points?.[i]));
+      const next = done.length;
+      // La case affichée au moment de l'interruption n'a pas eu de réponse : temps écoulé.
+      if ((resumed.started ?? next) >= next && next < built.rounds.length) {
+        done.push(replayed(built.rounds[next], "time", null, 0));
+        progress(done, next);
+      }
+      engine.restore(done);
+    }
     current = engine;
     view = { kind: "game", engine };
-    engine.start();
+    if (resumed && engine.results.length >= built.rounds.length) engine.finish();
+    else engine.start();
   }
 
   function leave(): void {
     // Revenir d'où l'on vient, si c'était dans l'appli ; sinon l'accueil.
-    if (router.previous) history.back();
-    else go("#/", { replace: true });
+    goBack("#/");
   }
 </script>
 
@@ -256,6 +297,7 @@
     best={view.best}
     sent={view.sent}
     crowd={view.crowdPromise}
+    review={view.review}
   />
 {:else if view.kind === "problem"}
   <Empty icon={view.problem.icon} title={view.problem.title} text={view.problem.text}>

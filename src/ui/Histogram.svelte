@@ -2,7 +2,15 @@
   // Répartition des cases trouvées (0 à 8) : une colonne par score, la sienne en jaune.
   import { formatNumber } from "../lib/i18n.svelte";
 
-  let { values, mine = null, caption }: { values: number[]; mine?: number | null; caption: string } = $props();
+  interface Props {
+    values: number[];
+    mine?: number | null;
+    caption: string;
+    // Ce qu'une colonne dit à un lecteur d'écran (« 3 sur 8 : 2 défis »), et la légende du jaune.
+    describe: (k: number, count: number) => string;
+    mineNote?: string;
+  }
+  let { values, mine = null, caption, describe, mineNote = "" }: Props = $props();
   const most = $derived(Math.max(1, ...values));
 </script>
 
@@ -10,13 +18,14 @@
   <ol>
     {#each values as count, k (k)}
       <li class:mine={k === mine}>
-        <span class="n num">{formatNumber(count)}</span>
-        <span class="bar" style:--h={count / most}></span>
-        <span class="k num">{k}</span>
+        <span class="n num" aria-hidden="true">{formatNumber(count)}</span>
+        <span class="bar" style:--h={count / most} aria-hidden="true"></span>
+        <span class="k num" aria-hidden="true">{k}</span>
+        <span class="visually-hidden">{describe(k, count)}</span>
       </li>
     {/each}
   </ol>
-  <figcaption>{caption}</figcaption>
+  <figcaption>{caption}{#if mine !== null && mineNote}<span class="note"> · {mineNote}</span>{/if}</figcaption>
 </figure>
 
 <style>
@@ -67,6 +76,9 @@
     font-size: 13px;
     font-weight: 700;
     text-align: center;
+  }
+  .note {
+    font-weight: 600;
   }
   @keyframes grow {
     from {

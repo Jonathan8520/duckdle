@@ -19,6 +19,9 @@ export function toast(text: string, { tone = "info" as Tone, ms = 2800 } = {}): 
 // Le jeu prend tout l'écran : ni en-tête ni barre d'onglets.
 export const shell = $state({ immersive: false });
 
+// Ce que les onglets retrouvent en y revenant pendant la visite (mode ouvert dans l'atelier).
+export const recall = $state({ atelier: "" });
+
 // Défilement de la page bloqué tant qu'une feuille ou la visionneuse est ouverte (elles peuvent
 // s'empiler). La barre de défilement disparaît : une marge de même largeur la remplace, pour
 // que la page ne bouge pas dessous.
@@ -86,14 +89,15 @@ export function haptic(pattern: number | number[]): void {
 }
 
 // Partage natif quand il existe, sinon copie dans le presse-papiers.
-export async function shareOrCopy(text: string, url = ""): Promise<"shared" | "copied" | "failed"> {
+// Fermer la feuille de partage sans rien choisir n'est pas une erreur : rien ne s'affiche.
+export async function shareOrCopy(text: string, url = ""): Promise<"shared" | "copied" | "failed" | "cancelled"> {
   const full = url ? `${text}\n${url}` : text;
   if (navigator.share && matchMedia("(pointer: coarse)").matches) {
     try {
       await navigator.share(url ? { text, url } : { text });
       return "shared";
     } catch (error) {
-      if ((error as Error)?.name === "AbortError") return "failed";
+      if ((error as Error)?.name === "AbortError") return "cancelled";
     }
   }
   try {

@@ -3,6 +3,7 @@
   // écran (ou téléphone couché), la case à gauche et les dessinateurs à droite.
   import Play from "@lucide/svelte/icons/play";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
+  import SkipForward from "@lucide/svelte/icons/skip-forward";
   import ImageOff from "@lucide/svelte/icons/image-off";
   import Top from "./Top.svelte";
   import Frame from "./Frame.svelte";
@@ -49,11 +50,23 @@
   // La carte réponse arrive juste après la couleur des tuiles.
   let answerShown = $state(false);
 
+  // Plein écran, sans « tirer pour actualiser » qui relancerait la page en pleine case.
   $effect(() => {
     shell.immersive = true;
+    const root = document.documentElement;
+    root.style.overscrollBehaviorY = "none";
     return () => {
       shell.immersive = false;
+      root.style.overscrollBehaviorY = "";
     };
+  });
+
+  // Images bloquées (réseau coupé) : on réessaie dès que la connexion revient.
+  $effect(() => {
+    if (phase !== "stalled" && phase !== "failed") return;
+    const again = () => (phase === "stalled" ? engine?.retryRound() : engine?.retry());
+    window.addEventListener("online", again);
+    return () => window.removeEventListener("online", again);
   });
 
   $effect(() => {
@@ -114,8 +127,10 @@
   }
 
   function begin(): void {
-    engine?.round(0);
+    engine?.begin();
   }
+  // Partie reprise (défi du jour interrompu) : les cases déjà jouées sont là.
+  const resuming = $derived(Boolean(engine && !started && engine.results.length > 0));
 
   function guess(code: string): void {
     if (!engine || engine.phase !== "playing") return;
@@ -148,10 +163,21 @@
     } else if (engine.phase === "paused" && (event.key === "Enter" || event.key === " ")) {
       event.preventDefault();
       engine.resume();
+    } else if (engine.phase === "ready" && !started && (event.key === "Enter" || event.key === " ") && !onControl()) {
+      event.preventDefault();
+      begin();
+    } else if (engine.phase === "answered" && event.key === "Enter" && !onControl()) {
+      event.preventDefault();
+      next();
     } else if (event.key === "Escape" && (engine.phase === "playing" || engine.phase === "answered")) {
       event.preventDefault();
       quit();
     }
+  }
+
+  // Le clavier est sur un bouton ou un lien : Entrée lui revient.
+  function onControl(): boolean {
+    return Boolean((document.activeElement as Element | null)?.closest?.("button, a, input, select, textarea"));
   }
 
   const share = $derived(result && crowd ? panelShare(crowd.get(result.item.id)) : null);
@@ -168,7 +194,7 @@
 
 <div class="game" class:zen>
   <div class="top">
-    <Top {title} index={engine?.index ?? -1} {total} results={engine?.results ?? []} score={engine?.score ?? 0} {zen} onquit={quit} />
+    <Top {title} index={engine ? (engine.index >= 0 ? engine.index : engine.results.length ? engine.first : -1) : -1} {total} results={engine?.results ?? []} score={engine?.score ?? 0} {zen} onquit={quit} />
   </div>
 
   <div class="stage">
@@ -183,9 +209,9 @@
       />
 
       {#if !started}
-        <div class="cover intro">
+        <div class="cover intro" class:trouble={phase === "failed"}>
           {#if phase === "failed"}
-            <span class="badge" aria-hidden="true"><ImageOff size={26} strokeWidth={2.2} /></span>
+            <span class="badge" aria-hidden="true"><ImageOff size={24} strokeWidth={2.2} /></span>
             <h1 class="display">{t("game.images_fail")}</h1>
             <p class="hint">{t("game.images_fail_hint")}</p>
             <Button variant="ink" size="lg" icon={RotateCcw} onclick={() => engine?.retry()}>{t("game.retry")}</Button>
@@ -193,18 +219,34 @@
             {#if kicker}<p class="kicker">{kicker}</p>{/if}
             {#if setup?.target !== undefined && setup?.kind === "challenge"}
               <p class="target display num">{formatNumber(setup.target)}<small>{t("common.pts")}</small></p>
-              <p class="hint">{t("challenge.text", { n: total })}</p>
+              <p class="goal">{t("game.goal")}</p>
+              <p class="hint">{t("challenge.text", { n: total })} {t("game.intro", { rounds: total, seconds: ROUND_MS / 1000 })}.</p>
+            {:else if resuming}
+              <h1 class="display">{t("game.resume_title")}</h1>
+              <p class="rules">{t("game.round", { i: (engine?.first ?? 0) + 1, total })}</p>
+              <p class="hint">{t("game.resume_hint")}</p>
             {:else}
               <h1 class="display">{t("game.ready")}</h1>
+              <p class="goal">{t("game.goal")}</p>
               <p class="rules">{zen ? t("game.intro_zen", { rounds: total }) : t("game.intro", { rounds: total, seconds: ROUND_MS / 1000 })}</p>
               <p class="hint">{zen ? t("game.zen_hint") : t("game.intro_bonus")}</p>
             {/if}
             <div class="go">
               <Button variant="primary" size="lg" icon={Play} busy={phase !== "ready"} disabled={phase !== "ready"} onclick={begin}>
-                {setup?.kind === "challenge" ? t("challenge.start") : t("game.go")}
+                {setup?.kind === "challenge" ? t("challenge.start") : resuming ? t("game.resume") : t("game.go")}
               </Button>
             </div>
           {/if}
+        </div>
+      {:else if phase === "stalled"}
+        <div class="cover trouble">
+          <span class="badge" aria-hidden="true"><ImageOff size={24} strokeWidth={2.2} /></span>
+          <h2 class="display">{t("game.images_fail")}</h2>
+          <p class="hint">{t("game.images_fail_hint")}</p>
+          <div class="trouble-actions">
+            <Button variant="ink" size="lg" icon={RotateCcw} onclick={() => engine?.retryRound()}>{t("game.retry")}</Button>
+            <Button variant="outline" size="lg" icon={SkipForward} onclick={() => engine?.skipRound()}>{t("game.skip")}</Button>
+          </div>
         </div>
       {:else if phase === "paused"}
         <div class="cover paused">
@@ -215,7 +257,7 @@
     </div>
 
     {#if !zen}
-      <Timer elapsed={() => engine?.elapsed() ?? 0} running={phase === "playing"} stopped={phase === "answered" || phase === "paused"} />
+      <Timer elapsed={() => engine?.elapsed() ?? 0} running={phase === "playing"} stopped={phase === "answered" || phase === "paused"} out={Boolean(result?.timeout)} />
     {/if}
   </div>
 
@@ -230,6 +272,7 @@
           answer={result ? result.answer : null}
           guess={result ? result.guess : null}
           disabled={phase !== "playing"}
+          idle={!started}
           {showKeys}
           {pressed}
           onguess={guess}
@@ -338,6 +381,37 @@
   .cover h2 {
     font-size: clamp(44px, 9dvh, 72px);
     line-height: 0.9;
+  }
+  .goal {
+    max-width: 30ch;
+    font-size: 16px;
+    font-weight: 700;
+    line-height: 1.3;
+  }
+  /* Images bloquées : un titre court, l'explication toujours visible, tout dans le cadre. */
+  .trouble {
+    justify-content: safe center;
+    overflow-y: auto;
+    gap: 10px;
+  }
+  .trouble h1,
+  .trouble h2 {
+    font-size: clamp(26px, 5dvh, 38px);
+    line-height: 1;
+  }
+  .trouble .hint {
+    display: block;
+  }
+  .trouble .badge {
+    width: 44px;
+    height: 44px;
+    margin: 0;
+  }
+  .trouble-actions {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 8px;
   }
   .kicker {
     color: var(--ink-2);
@@ -455,8 +529,14 @@
       justify-content: flex-start;
     }
   }
+  /* Le titre de la partie est déjà dans la barre du haut. */
+  @media (min-width: 900px) and (min-height: 561px) {
+    .intro .kicker {
+      display: none;
+    }
+  }
   /* Assez de hauteur : la réponse s'affiche sous les dessinateurs plutôt que par-dessus. */
-  @media (min-width: 900px) and (min-height: 820px) {
+  @media (min-width: 900px) and (min-height: 700px) {
     .answer-slot {
       position: static;
       min-height: 0;

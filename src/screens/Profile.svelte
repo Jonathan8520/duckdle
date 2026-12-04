@@ -93,6 +93,18 @@
     { id: "light", label: t("theme.light") },
     { id: "dark", label: t("theme.dark") },
   ]);
+  function themeKey(event: KeyboardEvent): void {
+    const keys = ["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp", "Home", "End"];
+    if (!keys.includes(event.key)) return;
+    event.preventDefault();
+    const at = themes.findIndex((theme) => theme.id === appearance.theme);
+    const last = themes.length - 1;
+    const next = event.key === "Home" ? 0 : event.key === "End" ? last : event.key === "ArrowRight" || event.key === "ArrowDown" ? (at + 1) % themes.length : (at + last) % themes.length;
+    setTheme(themes[next].id);
+    const group = event.currentTarget as HTMLElement;
+    requestAnimationFrame(() => group.querySelectorAll<HTMLButtonElement>("[role=radio]")[next]?.focus());
+  }
+
   const syncText = $derived(session.sync === "syncing" ? t("account.syncing") : session.sync === "synced" ? t("account.synced") : session.sync === "error" ? t("account.sync_error") : "");
 </script>
 
@@ -120,7 +132,12 @@
             </button>
           {/if}
         </div>
-        <p class="muted">{t("account.progress", { n: games })}</p>
+        <!-- La ligne du dessus montre déjà les parties tant que rien d'autre n'est à dire. -->
+        {#if session.sync === "error"}
+          <p class="muted">{t("account.progress_local", { n: games })}</p>
+        {:else if syncText}
+          <p class="muted">{t("account.progress", { n: games })}</p>
+        {/if}
         <div class="buttons">
           <Button variant="outline" icon={LogOut} onclick={leave}>{t("account.sign_out")}</Button>
         </div>
@@ -166,9 +183,11 @@
         <li class="row static">
           <SunMoon size={20} strokeWidth={2.25} aria-hidden="true" />
           <span class="label">{t("settings.theme")}</span>
-          <div class="segmented" role="radiogroup" aria-label={t("settings.theme")}>
+          <!-- Groupe de boutons radio : un seul arrêt au clavier, les flèches changent de choix. -->
+          <div class="segmented" role="radiogroup" aria-label={t("settings.theme")} tabindex="-1" onkeydown={themeKey}>
             {#each themes as theme (theme.id)}
-              <button type="button" role="radio" aria-checked={appearance.theme === theme.id} class:on={appearance.theme === theme.id} onclick={() => setTheme(theme.id)}>{theme.label}</button>
+              {@const on = appearance.theme === theme.id}
+              <button type="button" role="radio" aria-checked={on} tabindex={on ? 0 : -1} class:on onclick={() => setTheme(theme.id)}>{theme.label}</button>
             {/each}
           </div>
         </li>
@@ -240,12 +259,6 @@
       grid-row: span 2;
       container-type: inline-size;
     }
-    /* Même filet d'encre sous les deux titres, à la même hauteur. */
-    .account .section-title {
-      padding-bottom: 12px;
-      border-bottom: var(--line) solid var(--ink);
-      margin-bottom: 14px;
-    }
     .pitch,
     .muted {
       max-width: 52ch;
@@ -265,6 +278,12 @@
     font-size: 28px;
     font-weight: 800;
     line-height: 1;
+  }
+  /* Le compte n'a pas de liste sous son titre : il prend lui-même le filet d'encre des autres rubriques. */
+  .account .section-title {
+    padding-bottom: 12px;
+    border-bottom: var(--line) solid var(--ink);
+    margin-bottom: 14px;
   }
   .card {
     display: flex;
@@ -310,8 +329,9 @@
   .icon {
     display: grid;
     place-items: center;
-    width: 40px;
-    height: 40px;
+    flex: none;
+    width: 44px;
+    height: 44px;
     border: var(--line) solid var(--ink);
     border-radius: 50%;
   }
@@ -430,7 +450,7 @@
     background: var(--surface);
   }
   .segmented button {
-    height: 34px;
+    height: 40px;
     padding: 0 12px;
     border-radius: var(--r-pill);
     font-weight: 800;

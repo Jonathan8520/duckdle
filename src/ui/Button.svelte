@@ -60,7 +60,7 @@
     justify-content: center;
     gap: 10px;
     min-height: 48px;
-    padding: 0 20px;
+    padding: 6px 20px;
     border: var(--line) solid var(--ink);
     border-radius: var(--r-ctl);
     font-weight: 800;
@@ -79,10 +79,12 @@
     user-select: none;
     -webkit-user-select: none;
   }
+  /* Un libellé trop long passe à la ligne plutôt que d'être coupé par des points de suspension. */
   .label {
     min-width: 0;
-    overflow: hidden;
-    text-overflow: ellipsis;
+    white-space: normal;
+    overflow-wrap: normal;
+    text-wrap: balance;
   }
   .btn:active:not(:disabled) {
     transform: translateY(1px);
@@ -90,7 +92,7 @@
   }
   .sm {
     min-height: 36px;
-    padding: 0 14px;
+    padding: 4px 14px;
     gap: 6px;
     font-size: 14px;
     border-radius: 10px;
@@ -98,7 +100,7 @@
   }
   .lg {
     min-height: 56px;
-    padding: 0 24px;
+    padding: 6px 24px;
     font-size: 17px;
   }
   .block {
@@ -125,7 +127,7 @@
     border-color: transparent;
     box-shadow: none;
     color: var(--ink);
-    padding: 0 12px;
+    padding: 6px 12px;
   }
   .danger {
     background: var(--surface);

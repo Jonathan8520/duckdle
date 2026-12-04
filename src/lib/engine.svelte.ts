@@ -14,7 +14,8 @@ const LOAD_TIMEOUT_MS = 15000;
 // la bande passante avec toutes les autres.
 const PRELOAD_AT_ONCE = 2;
 
-export type Phase = "idle" | "loading" | "ready" | "playing" | "paused" | "answered" | "done" | "failed" | "gone";
+// stalled : l'image d'une case n'arrive pas (réseau coupé) ; la partie attend qu'on réessaie.
+export type Phase = "idle" | "loading" | "ready" | "playing" | "paused" | "answered" | "stalled" | "done" | "failed" | "gone";
 
 export interface Prepared { item: Item; img: HTMLImageElement }
 export interface Result extends RoundResult { item: Item; elapsed: number }
@@ -52,6 +53,8 @@ export function loadImage(src: string, timeout = LOAD_TIMEOUT_MS): Promise<HTMLI
 export interface EngineHooks {
   // Appelé au début de chaque case (avant le chargement).
   onRound?: (index: number) => void;
+  // Appelé quand l'image de la case s'affiche et que le chrono part.
+  onShow?: (index: number) => void;
   // Appelé après chaque réponse (ou case passée), avec tous les résultats.
   onRoundEnd?: (results: Result[]) => void;
   onFinish?: (score: number, results: Result[]) => void;
@@ -128,9 +131,14 @@ export class Engine {
     return promise;
   }
 
+  // Première case à jouer (après celles d'une partie reprise).
+  get first(): number {
+    return this.results.length;
+  }
+
   // Préchargement des cases suivantes, dans l'ordre et quelques-unes à la fois.
   private preload(): void {
-    for (let i = this.index + 1; i < this.total && this.preloading < PRELOAD_AT_ONCE; i++) {
+    for (let i = Math.max(this.index + 1, this.first); i < this.total && this.preloading < PRELOAD_AT_ONCE; i++) {
       if (this.phase === "gone") return;
       if (this.images[i]) continue;
       this.preloading += 1;
@@ -163,7 +171,7 @@ export class Engine {
   async start(): Promise<void> {
     this.phase = "loading";
     try {
-      await this.prepare(0);
+      await this.prepare(this.first);
     } catch {
       if (!this.gone()) this.phase = "failed";
       return;
@@ -177,6 +185,36 @@ export class Engine {
   retry(): Promise<void> {
     this.images = [];
     return this.start();
+  }
+
+  // Reprise d'une partie interrompue (défi du jour) : les cases déjà jouées sont comptées.
+  restore(results: Result[]): void {
+    this.results = results;
+    this.used = Object.fromEntries(results.map((r, i) => [r.answer, i + 1]));
+    this.score = results.reduce((total, r) => total + (r.correct ? r.base + r.bonus : 0), 0);
+  }
+
+  // Case dont l'image n'arrivait pas : nouvel essai, ou on la passe sans pénalité.
+  retryRound(): void {
+    if (this.phase !== "stalled") return;
+    this.images[this.index] = null;
+    this.round(this.index);
+  }
+
+  skipRound(): void {
+    if (this.phase !== "stalled") return;
+    const i = this.index;
+    const item = this.setup.rounds[i];
+    this.results = [...this.results, { itemId: item.id, answer: item.artist, guess: null, correct: false, skipped: true, base: 0, bonus: 0, elapsed: 0, item }];
+    this.used = { ...this.used, [item.artist]: i + 1 };
+    this.hooks.onRoundEnd?.(this.results);
+    if (i + 1 < this.total) this.round(i + 1);
+    else this.finish();
+  }
+
+  // « C'est parti » : la première case, ou la suivante d'une partie reprise.
+  begin(): Promise<void> {
+    return this.round(this.first);
   }
 
   async round(i: number): Promise<void> {
@@ -195,13 +233,10 @@ export class Engine {
       clearTimeout(slow);
       this.loadingSlow = false;
       if (this.gone()) return;
-      // Case impossible à charger : on passe, sans pénalité, et son dessinateur est retiré.
-      const item = this.setup.rounds[i];
-      this.results = [...this.results, { itemId: item.id, answer: item.artist, guess: null, correct: false, skipped: true, base: 0, bonus: 0, elapsed: 0, item }];
-      this.used = { ...this.used, [item.artist]: i + 1 };
-      this.hooks.onRoundEnd?.(this.results);
-      if (i + 1 < this.total) return this.round(i + 1);
-      return this.finish();
+      // Case impossible à charger (réseau coupé, le plus souvent) : la partie attend. Le
+      // joueur réessaie, ou passe la case sans pénalité.
+      this.phase = "stalled";
+      return;
     }
     clearTimeout(slow);
     this.loadingSlow = false;
@@ -210,6 +245,7 @@ export class Engine {
     this.phase = "playing";
     this.startedAt = performance.now();
     this.arm();
+    this.hooks.onShow?.(i);
   }
 
   // Le temps écoulé déclenche la réponse vide (sauf en entraînement).
