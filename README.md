@@ -23,7 +23,7 @@ Un jeu pour reconnaître le trait des dessinateurs des BD Canards et Souris (Bar
 - **Stats** : séries, record par mode, médailles, dessinateurs les mieux et les moins reconnus.
 - **Profil** : compte facultatif (pseudo et mot de passe) pour retrouver sa progression sur un autre appareil, langue, thème clair, sombre ou automatique.
 - **Onze langues** : français, anglais, italien, allemand, espagnol, portugais (Brésil), néerlandais, danois, norvégien, suédois et finnois. Les titres des histoires s'affichent dans la langue choisie quand Inducks en connaît une traduction.
-- **Une appli** : barre d'onglets en bas sur téléphone, installable (manifeste, icônes, raccourcis), jouable hors ligne une fois ouverte. Clavier : touches 1 à 9 pour répondre, Entrée pour la case suivante, Échap pour quitter la partie.
+- **Une appli** : barre d'onglets en bas sur téléphone, installable (manifeste, icônes, raccourcis) ; une fois ouverte, elle se rouvre hors ligne avec ses résultats (les cases, servies par Inducks, demandent une connexion). Clavier : touches 1 à 9 pour répondre, Entrée pour la case suivante, Échap pour quitter la partie.
 
 ## Quelles cases
 
