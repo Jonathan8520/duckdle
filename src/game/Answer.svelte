@@ -8,8 +8,9 @@
   import Maximize from "@lucide/svelte/icons/maximize-2";
   import Button from "../ui/Button.svelte";
   import Rich from "../ui/Rich.svelte";
+  import ComicImage from "../ui/ComicImage.svelte";
   import type { Result } from "../lib/engine.svelte";
-  import { storyTitle, storyUrl, lifeSpan, type People } from "../lib/data.svelte";
+  import { storyTitle, storyUrl, lifeSpan, type Item, type People } from "../lib/data.svelte";
   import { t, formatNumber, countryName } from "../lib/i18n.svelte";
 
   interface Props {
@@ -18,10 +19,13 @@
     last: boolean;
     zen: boolean;
     share: number | null;
+    // Après une erreur : une autre planche de la bonne réponse, et une du nom choisi.
+    compare?: Item[];
     onnext: () => void;
     onexpand: () => void;
+    oncompare?: (index: number) => void;
   }
-  let { result, people, last, zen, share, onnext, onexpand }: Props = $props();
+  let { result, people, last, zen, share, compare = [], onnext, onexpand, oncompare }: Props = $props();
 
   const tone = $derived(result.correct ? "good" : result.timeout ? "late" : "bad");
   const title = $derived(storyTitle(result.item) || t("common.untitled"));
@@ -76,6 +80,19 @@
       <ExternalLink size={18} strokeWidth={2.4} aria-hidden="true" />
     </a>
   </div>
+  {#if compare.length === 2}
+    <div class="compare">
+      <p class="compare-title">{t("compare.title")}</p>
+      <div class="pair">
+        {#each compare as item, i (item.id)}
+          <button type="button" class:right={i === 0} onclick={() => oncompare?.(i)}>
+            <span class="thumb"><ComicImage image={item.image} position="50% 62%" zoom={1.5} eager /></span>
+            <span class="by">{people[item.artist]?.name || item.artist}</span>
+          </button>
+        {/each}
+      </div>
+    </div>
+  {/if}
   {#if share !== null}
     <p class="crowd">{t("game.crowd", { percent: t("stats.percent", { n: share }) })}</p>
   {/if}
@@ -230,6 +247,53 @@
   @media (hover: hover) {
     .link:hover {
       background: var(--paper-2);
+    }
+  }
+  /* Les deux mains côte à côte : c'est là qu'on apprend à les distinguer. */
+  .compare {
+    padding-top: 12px;
+    border-top: var(--line) solid var(--rule);
+  }
+  .compare-title {
+    margin-bottom: 8px;
+    font-size: 14px;
+    font-weight: 800;
+  }
+  .pair {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .pair button {
+    position: relative;
+    border: var(--frame) solid var(--red);
+    border-radius: var(--r-frame);
+    overflow: hidden;
+    text-align: left;
+    cursor: zoom-in;
+  }
+  .pair .right {
+    border-color: var(--blue);
+  }
+  .thumb {
+    display: block;
+    height: clamp(84px, 11vh, 150px);
+  }
+  .by {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 3px 8px 4px;
+    background: var(--surface);
+    font-size: 13px;
+    font-weight: 800;
+    line-height: 1.2;
+  }
+  /* Écran bas : la place va au verdict et au bouton. */
+  @media (max-height: 800px) and (max-width: 899px), (max-height: 640px) {
+    .compare {
+      display: none;
     }
   }
   .crowd {

@@ -1,6 +1,8 @@
 // Données générées chaque semaine à partir d'Inducks (public/data).
 
 import { lang } from "./i18n.svelte";
+import { imageSources } from "./images";
+import { ibbStory } from "./links";
 
 export interface Item {
   id: string;
@@ -112,19 +114,18 @@ export async function allPeople(): Promise<People> {
   return { ...(archive?.artists || {}), ...artists };
 }
 
+// Première adresse d'une planche ; les adresses de secours : images.ts.
 export function imageUrl(item: Pick<Item, "image">): string {
-  // Les caractères qui casseraient la requête (&, #, ?, +) sont échappés, le reste est laissé tel quel.
-  const image = encodeURI(item.image).replace(/[&#?+]/g, (c) => encodeURIComponent(c));
-  return `https://inducks.org/hr.php?normalsize=1&image=${image}`;
+  return imageSources(item.image)[0];
 }
 
 export function photoUrl(artist: Artist | undefined): string | null {
   return artist?.photo ? `https://inducks.org/creators/photos/${encodeURIComponent(artist.photo)}` : null;
 }
 
-const inducks = (page: string, code: string) => `https://inducks.org/${page}.php?c=${encodeURIComponent(code).replace(/%20/g, "+")}`;
-export const storyUrl = (code: string) => inducks("story", code);
-export const issueUrl = (code: string) => inducks("issue", code);
+// La fiche d'une histoire : sur InducksButBetter, qui la montre dans la langue du joueur, avec ses
+// parutions par pays (et qui renvoie lui-même vers la fiche d'Inducks).
+export const storyUrl = ibbStory;
 export const artistUrl = (code: string) => `https://inducks.org/creator.php?c=${encodeURIComponent(code)}`;
 
 export function lifeSpan(artist: Artist | undefined): string {
@@ -164,6 +165,9 @@ export function storyTitle(item: Item | undefined | null): string {
   if (titles.lang === "fr") return item.title || item.original || "";
   return titles.map.get(item.story) || item.original || item.title || "";
 }
+
+// Titres de la langue du joueur, par histoire (vide en français : ils sont dans les données).
+export const titleMap = (): Map<string, string> => titles.map;
 
 export function initials(name: string): string {
   const words = name.replace(/[^\p{L}\s'-]/gu, "").split(/\s+/).filter(Boolean);

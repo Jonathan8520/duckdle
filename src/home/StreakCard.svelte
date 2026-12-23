@@ -1,7 +1,7 @@
 <script lang="ts">
-  // La série de défis du jour : les jours de la semaine, cochés quand le défi a été joué.
+  // La série : les jours de la semaine, cochés quand on a joué à l'édition du jour.
   import Check from "@lucide/svelte/icons/check";
-  import { getState, bestStreak } from "../lib/store";
+  import { getState, bestStreak, playedOn } from "../lib/store";
   import { progress, streak } from "../lib/progress.svelte";
   import { previousDay, parseDay, addDays } from "../lib/dates";
   import { t, locale, formatNumber } from "../lib/i18n.svelte";
@@ -15,16 +15,16 @@
   const week = $derived.by(() => {
     progress.version;
     const today = progress.today;
-    const played = getState().daily;
+    const state = getState();
     const offset = (parseDay(today).getDay() + 6) % 7;
     const monday = addDays(today, -offset);
     const name = new Intl.DateTimeFormat(locale(), { weekday: "narrow" });
     const long = new Intl.DateTimeFormat(locale(), { weekday: "long" });
     return Array.from({ length: 7 }, (_, i) => {
       const key = addDays(monday, i);
-      const done = Boolean(played[key]);
-      const state = done ? "streak.day_done" : key === today ? "streak.day_today" : key > today ? "streak.day_future" : "streak.day_missed";
-      return { key, label: name.format(parseDay(key)), spoken: t(state, { day: long.format(parseDay(key)) }), done, today: key === today, future: key > today };
+      const done = playedOn(state, key);
+      const spoken = done ? "streak.day_done" : key === today ? "streak.day_today" : key > today ? "streak.day_future" : "streak.day_missed";
+      return { key, label: name.format(parseDay(key)), spoken: t(spoken, { day: long.format(parseDay(key)) }), done, today: key === today, future: key > today };
     });
   });
 </script>

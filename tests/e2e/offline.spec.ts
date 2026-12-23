@@ -5,7 +5,7 @@ import { test, expect } from "./fixtures";
 
 test("une fois ouverte en ligne, l'appli se rouvre sans réseau, en anglais aussi", async ({ page, context, errors }) => {
   await page.goto("./?offline&sw&lang=en#/");
-  await expect(page.locator(".daily")).toBeVisible();
+  await expect(page.locator("[data-game]").first()).toBeVisible();
   await page.waitForFunction(() => navigator.serviceWorker?.controller != null, null, { timeout: 15_000 });
 
   await context.setOffline(true);
@@ -14,7 +14,7 @@ test("une fois ouverte en ligne, l'appli se rouvre sans réseau, en anglais auss
   await page.route(/^https:\/\/inducks\.org\//, (route) => route.abort("internetdisconnected"));
   const before = errors.length;
   await page.reload();
-  await expect(page.locator(".daily .issue")).toBeVisible();
+  await expect(page.locator("[data-game]").first()).toBeVisible();
   await page.goto("./?offline&sw&lang=en#/jour");
   await expect(page.getByText("The images won't load.")).toBeVisible({ timeout: 20_000 });
   // Sans réseau, seules les requêtes refusées sont relevées (titres traduits, planches).

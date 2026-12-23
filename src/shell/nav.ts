@@ -17,18 +17,18 @@ export interface Tab {
 
 // Les cinq onglets de l'appli (libellés : clés tab.<id>).
 export const TABS: Tab[] = [
-  { id: "home", href: "#/", label: "tab.home", icon: House, routes: ["home", "play", "practice", "review", "end", "challenge"] },
-  { id: "daily", href: "#/defis", label: "tab.daily", icon: CalendarDays, routes: ["archive", "daily"] },
+  { id: "home", href: "#/", label: "tab.home", icon: House, routes: ["home", "play", "practice", "review", "end", "challenge", "odd", "line", "title"] },
+  { id: "daily", href: "#/defis", label: "tab.daily", icon: CalendarDays, routes: ["archive", "daily", "edition"] },
   { id: "atelier", href: "#/atelier", label: "tab.atelier", icon: Brush, routes: ["atelier"] },
   { id: "stats", href: "#/stats", label: "tab.stats", icon: ChartColumn, routes: ["stats"] },
   { id: "profile", href: "#/profil", label: "tab.profile", icon: CircleUser, routes: ["profile", "help"] },
 ];
 
-// Onglet d'un écran. Le défi du jour se lance de l'accueil, un défi passé de la liste des
-// défis ; la fin de partie reste sous l'onglet de la partie qu'elle termine.
+// Onglet d'un écran. Les jeux du jour se lancent de l'accueil, ceux d'une édition passée
+// de la liste des éditions ; la fin de partie reste sous l'onglet de la partie qu'elle termine.
 export function activeTab(route: Pick<Route, "name" | "arg" | "from">): string {
   const shown = route.name === "end" && route.from ? route.from : route;
-  if (shown.name === "daily") return shown.arg ? "daily" : "home";
+  if (shown.name === "daily" || shown.name === "odd" || shown.name === "line" || shown.name === "title") return /^\d/.test(shown.arg) ? "daily" : "home";
   return TABS.find((tab) => tab.routes.includes(shown.name))?.id ?? "home";
 }
 

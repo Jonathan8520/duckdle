@@ -13,8 +13,6 @@ const YELLOW = "#ffc414";
 const INK = "#16130e";
 const PAPER = "#f4efe4";
 const SURFACE = "#fbf8f1";
-const BLUE = "#1f4e8c";
-const RED = "#b3372b";
 
 // La patte palmée du logo, sur une grille de 24.
 const FOOT = "M12 20 L5.2 8.6 Q8.8 11.3 12 8.2 Q15.2 11.3 18.8 8.6 Z";
@@ -50,58 +48,49 @@ const fonts = `
 @font-face { font-family: Zero; src: url("file://${root}src/styles/fonts/duckdle-zero.woff2"); font-weight: 200 800; unicode-range: U+0030; }
 `;
 
-// Image de partage : le nom, la question, et une grille de dessinateurs comme en partie.
-const ARTISTS = [
-  ["Carl", "Barks"],
-  ["Don", "Rosa"],
-  ["Romano", "Scarpa"],
-  ["Giorgio", "Cavazzano"],
-  ["Tony", "Strobl"],
-  ["Paul", "Murry"],
-  ["Daan", "Jippes"],
-  ["Marco", "Rota"],
-  ["Vicar", ""],
+// Image de partage : le nom, et les quatre jeux aux quatre encres, avec leurs dessins
+// (src/home/GameArt.svelte).
+const art = readFileSync(`${root}src/home/GameArt.svelte`, "utf8");
+const block = (from, to) =>
+  art
+    .slice(art.indexOf(from) + from.length, art.indexOf(to))
+    .replace(/\{#each \[8, 46, 122\] as x \(x\)\}([\s\S]*?)\{\/each\}/, (_, body) => [8, 46, 122].map((x) => body.replaceAll("{x + 15}", x + 15).replaceAll("{x}", `"${x}"`).replaceAll(/M"(\d+)"/g, "M$1")).join(""))
+    .replace(/\{#each \[\[14, 34\][\s\S]*?\(x\)\}([\s\S]*?)\{\/each\}/, (_, body) =>
+      [[14, 34], [54, 26], [110, 14]].map(([x, y]) => body.replaceAll("{x + 13}", x + 13).replaceAll("{y + 14}", y + 14).replaceAll("{x} {y}", `x="${x}" y="${y}"`).replaceAll("{x}", x)).join(""))
+    .replace(/\{#each \[14, 40, 66\][\s\S]*?\(y\)\}([\s\S]*?)\{\/each\}/, (_, body) =>
+      [14, 40, 66].map((y, i) => body.replace("{y}", `y="${y}"`).replace(/fill=\{[^}]*\}/, `fill="${i === 1 ? YELLOW : "none"}"`)).join(""))
+    // Raccourci de Svelte ({x} pour x={x}) sur les cases de L'intrus.
+    .replace(/<rect "(\d+)" y="24"/g, '<rect x="$1" y="24"')
+    .replace(/cx=(\d+)/g, 'cx="$1"');
+const picture = (body) => `<svg viewBox="0 0 160 96" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
+const GAMES = [
+  ["L'intrus", YELLOW, block('{#if id === "odd"}', '{:else if id === "line"}')],
+  ["Avant, après", "#55c3e4", block('{:else if id === "line"}', '{:else if id === "title"}')],
+  ["Le bon titre", "#f48cb8", block('{:else if id === "title"}', "{:else}")],
+  ["Le grand défi", INK, block("{:else}", "{/if}\n</svg>")],
 ];
-const MARKS = ["fast", "ok", "ko", "fast", "time", "ok", "fast", "ok"];
-const check = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>`;
-const cross = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18M6 6l12 12"/></svg>`;
 const og = `<!doctype html><html><head><meta charset="utf-8"><style>${fonts}
 * { box-sizing: border-box; margin: 0; }
 body { width: 1200px; height: 630px; background: ${PAPER}; color: ${INK}; font-family: Zero, Text, sans-serif; overflow: hidden; }
-.sheet { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 480px; gap: 56px; padding: 64px 72px; background-image: radial-gradient(rgba(22,19,14,0.07) 1.2px, transparent 1.6px); background-size: 9px 9px; }
-.left { display: flex; flex-direction: column; justify-content: space-between; }
-.brand { display: flex; align-items: center; gap: 22px; }
-.brand svg { width: 96px; height: 96px; }
-.word { font-family: Display; font-weight: 800; font-size: 120px; line-height: 0.9; }
-.rule { height: 6px; background: ${INK}; margin: 30px 0 26px; }
-.ask { font-family: Display; font-weight: 800; font-size: 64px; line-height: 0.98; }
-.sub { margin-top: 14px; font-size: 26px; font-weight: 700; color: #4b453b; }
-.marks { display: flex; gap: 10px; }
-.mark { width: 46px; height: 46px; display: grid; place-items: center; border: 3px solid ${INK}; border-radius: 6px; }
-.mark svg { width: 28px; height: 28px; }
-.fast { background: ${BLUE}; color: #fff; box-shadow: inset 0 -7px 0 ${YELLOW}; }
-.ok { background: ${BLUE}; color: #fff; }
-.ko { background: #f4dcd6; color: ${RED}; }
-.time { background: ${SURFACE}; color: ${INK}; }
-.grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-content: center; }
-.tile { height: 132px; padding: 14px 14px 12px; border: 3px solid ${INK}; border-radius: 8px; background: ${SURFACE}; display: flex; flex-direction: column; justify-content: flex-end; box-shadow: inset 0 -5px 0 rgba(22,19,14,0.12); }
-.tile small { font-size: 18px; font-weight: 700; color: #4b453b; }
-.tile b { font-size: 24px; font-weight: 800; line-height: 1.05; }
-.tile.right { background: ${BLUE}; color: #fff; border-color: ${INK}; }
-.tile.right small { color: #dde6f2; }
-.tile.wrong { background: #f4dcd6; }
-.key { width: 30px; height: 30px; margin-bottom: auto; display: grid; place-items: center; border: 2px solid currentColor; border-radius: 5px; font-weight: 800; font-size: 17px; opacity: 0.55; }
+.sheet { position: absolute; inset: 0; display: grid; grid-template-columns: 1fr 620px; gap: 48px; padding: 56px 60px; }
+.left { display: flex; flex-direction: column; justify-content: center; }
+.brand { display: flex; align-items: center; gap: 20px; }
+.brand svg { width: 88px; height: 88px; }
+.word { font-family: Display; font-weight: 800; font-size: 108px; line-height: 0.9; }
+.rule { height: 6px; background: ${INK}; margin: 28px 0 26px; }
+.ask { font-family: Display; font-weight: 800; font-size: 60px; line-height: 1; }
+.sub { margin-top: 16px; font-size: 27px; font-weight: 700; color: #4b453b; line-height: 1.35; }
+.grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+.game { display: flex; flex-direction: column; justify-content: space-between; padding: 20px 22px; border: 4px solid ${INK}; border-radius: 6px; font-family: Display; font-weight: 800; font-size: 46px; line-height: 0.95; }
+.game svg { width: 82%; align-self: flex-end; }
 </style></head><body><div class="sheet">
 <div class="left">
-  <div>
-    <div class="brand">${tile({ size: 96, inset: 0.7 })}<span class="word">Duckdle</span></div>
-    <div class="rule"></div>
-    <p class="ask">Qui a dessiné cette case&#8239;?</p>
-    <p class="sub">Une case de BD Disney,<br>neuf dessinateurs, quinze secondes</p>
-  </div>
-  <div class="marks">${MARKS.map((m) => `<span class="mark ${m}">${m === "ko" ? cross : m === "time" ? "" : check}</span>`).join("")}</div>
+  <div class="brand">${tile({ size: 96, inset: 0.7 })}<span class="word">Duckdle</span></div>
+  <div class="rule"></div>
+  <p class="ask">Quatre petits jeux de BD Disney par jour</p>
+  <p class="sub">Chaque jeu imprime une encre.<br>Les quatre, et la planche est en couleurs.</p>
 </div>
-<div class="grid">${ARTISTS.map(([first, last], i) => `<div class="tile ${i === 1 ? "right" : i === 4 ? "wrong" : ""}"><span class="key">${i + 1}</span><small>${last ? first : ""}</small><b>${last || first}</b></div>`).join("")}</div>
+<div class="grid">${GAMES.map(([name, color, body]) => `<div class="game" style="background:${color}${color === INK ? `;color:${SURFACE}` : ""}">${name}${picture(body)}</div>`).join("")}</div>
 </div></body></html>`;
 
 const browser = await chromium.launch();

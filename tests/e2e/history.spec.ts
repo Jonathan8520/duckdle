@@ -10,13 +10,13 @@ test("retour ferme la fiche d'un mode sans quitter l'accueil", async ({ page }) 
   await page.goBack();
   await expect(sheet).toBeHidden();
   await expect(page).toHaveURL(/#\/$/);
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Édition/ })).toBeVisible();
   // Jouer depuis la fiche, puis revenir : l'accueil, pas la fiche.
   await page.locator(".shelf li button").first().click();
   await sheet.getByRole("link", { name: "Jouer", exact: true }).click();
   await expect(page.getByText("Prêt ?")).toBeVisible();
   await page.goBack();
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Édition/ })).toBeVisible();
   await expect(sheet).toBeHidden();
 });
 
@@ -36,7 +36,7 @@ test("retour, continuer, retour : la partie est toujours gardée", async ({ page
   }
   await page.goBack();
   await dialog.getByRole("button", { name: "Quitter", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Édition/ })).toBeVisible();
 });
 
 test("retour ferme la planche en grand, en partie comme sur le résultat", async ({ page }) => {
@@ -66,7 +66,7 @@ test("revenir d'un mode retrouve le rayon et la position sur l'accueil", async (
   test.skip(!isMobile, "la page d'accueil tient sur un grand écran");
   await open(page);
   await page.getByRole("tab", { name: "Par pays" }).click();
-  await page.getByRole("heading", { name: "Modes" }).scrollIntoViewIfNeeded();
+  await page.getByRole("heading", { name: "Qui a dessiné ?" }).scrollIntoViewIfNeeded();
   const before = await page.evaluate(() => window.scrollY);
   expect(before).toBeGreaterThan(0);
   await page.locator(".shelf li button").first().click();

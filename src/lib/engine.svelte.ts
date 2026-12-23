@@ -3,7 +3,8 @@
 // Le moteur ne touche pas au DOM (sauf pour charger les images) : l'écran de jeu lit son
 // état réactif et lui transmet les gestes du joueur.
 
-import { imageUrl, type Item } from "./data.svelte";
+import type { Item } from "./data.svelte";
+import { imageSources, reportImage } from "./images";
 import type { GameSetup } from "./setup";
 import type { RoundResult } from "./store";
 
@@ -48,6 +49,24 @@ export function loadImage(src: string, timeout = LOAD_TIMEOUT_MS): Promise<HTMLI
     };
     img.src = src;
   });
+}
+
+// La planche, depuis la première source qui la donne. Une source muette n'est pas attendue aussi
+// longtemps quand il en reste une autre à essayer.
+export async function loadPage(image: string): Promise<HTMLImageElement> {
+  const sources = imageSources(image);
+  let last: unknown = new Error("image introuvable");
+  for (const [i, src] of sources.entries()) {
+    try {
+      const img = await loadImage(src, i < sources.length - 1 ? 8000 : LOAD_TIMEOUT_MS);
+      reportImage(src, true);
+      return img;
+    } catch (error) {
+      reportImage(src, false);
+      last = error;
+    }
+  }
+  throw last;
 }
 
 export interface EngineHooks {
@@ -117,7 +136,7 @@ export class Engine {
     const attempt = async (item: Item): Promise<Prepared> => {
       tried.add(item.id);
       try {
-        return { item, img: await loadImage(imageUrl(item)) };
+        return { item, img: await loadPage(item.image) };
       } catch (error) {
         const spares = (this.setup.spares.get(item.artist) || []).filter((x) => !tried.has(x.id));
         // Même dessinateur, autre case : la partie reste jouable si une image manque.

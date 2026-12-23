@@ -20,6 +20,9 @@ export interface ModeStats { played: number; best: number; total: number; correc
 export interface ArtistStats { seen: number; right: number }
 // started : dernière case commencée d'un défi en cours (pour le reprendre là où il en était).
 export interface DayResult { score: number; mode: string; marks: Mark[]; picks?: (string | null)[]; points?: number[]; partial?: boolean; started?: number }
+// Un petit jeu de l'édition du jour. late : rejoué plus tard (il ne compte pas pour la série).
+export type MiniKey = "odd" | "line" | "title";
+export interface MiniResult { marks: Mark[]; late?: boolean }
 export interface State {
   v: 1;
   modes: Record<string, ModeStats>;
@@ -27,6 +30,9 @@ export interface State {
   daily: Record<string, DayResult>;
   archives: Record<string, DayResult>;
   seen: string[];
+  minis: Record<string, Partial<Record<MiniKey, MiniResult>>>;
+  // Records des parties sans fin.
+  arcade: Partial<Record<MiniKey, number>>;
 }
 
 export interface RoundResult {
@@ -54,7 +60,7 @@ export const MEDALS = [
 export type Medal = (typeof MEDALS)[number];
 
 export function blank(): State {
-  return { v: 1, modes: {}, artists: {}, daily: {}, archives: {}, seen: [] };
+  return { v: 1, modes: {}, artists: {}, daily: {}, archives: {}, seen: [], minis: {}, arcade: {} };
 }
 
 let state: State | null = null;
@@ -91,7 +97,7 @@ const isObject = (value: unknown): value is Record<string, unknown> => !!value &
 // Un état venu d'ailleurs (ancienne version, compte en ligne) complété des champs manquants.
 export function normalize(raw: unknown): State {
   const s = { ...blank(), ...(isObject(raw) ? raw : {}) } as State;
-  for (const key of ["modes", "artists", "daily", "archives"] as const) if (!isObject(s[key])) (s as unknown as Record<string, unknown>)[key] = {};
+  for (const key of ["modes", "artists", "daily", "archives", "minis", "arcade"] as const) if (!isObject(s[key])) (s as unknown as Record<string, unknown>)[key] = {};
   if (!Array.isArray(s.seen)) s.seen = [];
   s.v = 1;
   return s;
@@ -234,6 +240,43 @@ export function saveDailyProgress(day: string, { mode, results, started }: { mod
   changed();
 }
 
+// Un petit jeu avance d'une manche : enregistré aussitôt, pour le reprendre là où il en était.
+export function saveMini(day: string, id: MiniKey, marks: Mark[], late: boolean): void {
+  const s = load();
+  const known = s.minis[day]?.[id];
+  if (known && known.marks.length >= marks.length) return;
+  s.minis[day] = { ...s.minis[day], [id]: { marks: [...marks], ...(late || known?.late ? { late: true } : {}) } };
+  touched();
+}
+
+// Record d'une partie sans fin ; rend le précédent.
+export function saveArcade(id: MiniKey, score: number): number {
+  const s = load();
+  const before = s.arcade[id] ?? 0;
+  if (score > before) {
+    s.arcade[id] = score;
+    touched();
+  }
+  return before;
+}
+
+// Changement qui n'est pas une partie de mode : le compte l'apprend à la prochaine synchronisation.
+function touched(): void {
+  save();
+  const account = getAccount();
+  if (account.owner) {
+    account.dirty = (account.dirty || 0) + 1;
+    setAccount(account);
+  }
+  listeners.forEach((fn) => fn({ kind: "mini" }));
+  changed();
+}
+
+// Un jour compte pour la série dès qu'un des jeux de son édition a été joué ce jour-là.
+export function playedOn(s: State, day: string): boolean {
+  return Boolean(s.daily[day]) || Object.values(s.minis[day] ?? {}).some((r) => r && !r.late && r.marks.length > 0);
+}
+
 // Cases d'un défi à afficher : celle laissée ouverte d'un défi interrompu compte déjà comme ratée.
 export function shownMarks(result: Pick<DayResult, "marks" | "partial" | "started">): Mark[] {
   const marks = result.marks || [];
@@ -273,8 +316,8 @@ export function rememberPlayed(): void {
 export function dailyStreak(todayKey: string, previousKey: (key: string) => string): number {
   const s = load();
   let streak = 0;
-  let key: string | null = s.daily[todayKey] ? todayKey : previousKey(todayKey);
-  while (key && s.daily[key]) {
+  let key: string | null = playedOn(s, todayKey) ? todayKey : previousKey(todayKey);
+  while (key && playedOn(s, key)) {
     streak += 1;
     key = previousKey(key);
   }
@@ -282,7 +325,8 @@ export function dailyStreak(todayKey: string, previousKey: (key: string) => stri
 }
 
 export function bestStreak(previousKey: (key: string) => string): number {
-  const days = Object.keys(load().daily).sort();
+  const s = load();
+  const days = [...new Set([...Object.keys(s.daily), ...Object.keys(s.minis)])].filter((day) => playedOn(s, day)).sort();
   let best = 0;
   let run = 0;
   days.forEach((day, i) => {
@@ -335,6 +379,16 @@ export function mergeMaps(target: State, source: State): State {
     const known = target.archives[day];
     if (!known || known.score < result.score) target.archives[day] = result;
   }
+  for (const [day, games] of Object.entries(source.minis)) {
+    for (const [id, result] of Object.entries(games) as [MiniKey, MiniResult][]) {
+      const known = target.minis[day]?.[id];
+      // Le plus avancé des deux ; à égalité, celui joué le jour même.
+      if (!known || result.marks.length > known.marks.length || (result.marks.length === known.marks.length && known.late && !result.late)) {
+        target.minis[day] = { ...target.minis[day], [id]: result };
+      }
+    }
+  }
+  for (const [id, best] of Object.entries(source.arcade) as [MiniKey, number][]) target.arcade[id] = Math.max(target.arcade[id] ?? 0, best || 0);
   const seen = new Set(target.seen);
   for (const id of source.seen) if (!seen.has(id)) target.seen.push(id);
   if (target.seen.length > SEEN_LIMIT) target.seen = target.seen.slice(-SEEN_LIMIT);

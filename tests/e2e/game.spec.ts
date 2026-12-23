@@ -52,7 +52,7 @@ test("quitter une partie demande confirmation", async ({ page }) => {
   await page.goBack();
   await expect(dialog).toBeVisible();
   await dialog.getByRole("button", { name: "Quitter", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Édition/ })).toBeVisible();
 });
 
 test("l'entraînement se joue sans chrono ni points", async ({ page }) => {

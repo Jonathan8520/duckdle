@@ -16,9 +16,11 @@
     revealed: boolean;
     loading: boolean;
     slow: boolean;
+    // Cadrage fixe, sans départ sur un détail (Le bon titre).
+    still?: boolean;
     onexpand?: () => void;
   }
-  let { img, running, revealed, loading, slow, onexpand }: Props = $props();
+  let { img, running, revealed, loading, slow, still = false, onexpand }: Props = $props();
 
   let box: HTMLDivElement;
   let size = $state({ w: 0, h: 0 });
@@ -52,8 +54,10 @@
     box.prepend(next);
     zoomLeft = ZOOM_MS;
     detail = size.w ? detailRect(size.w, size.h, next.naturalWidth, next.naturalHeight) : null;
-    if (reducedMotion() || !detail) {
-      place(SAFE, "cover", 0);
+    if (still || reducedMotion() || !detail) {
+      // Cadrage fixe : toute la zone montrable, et rien du bandeau de titre au-dessus.
+      if (still) next.style.clipPath = `inset(${100 * SAFE.y}% ${100 * (1 - SAFE.x - SAFE.w)}% ${100 * (1 - SAFE.y - SAFE.h)}% ${100 * SAFE.x}%)`;
+      place(SAFE, still ? "contain" : "cover", 0);
     } else {
       place(detail, "cover", 0);
       void next.offsetWidth;
@@ -95,6 +99,7 @@
     if (!current) return;
     if (show) {
       clearTimeout(zoomTimer);
+      current.style.clipPath = "";
       place(FULL, "contain", reducedMotion() ? 0 : 520, 0, "var(--ease-io)");
     }
   });
@@ -109,6 +114,7 @@
       size = { w, h };
       if (!current) return;
       if (revealed) place(FULL, "contain", 0);
+      else if (still) place(SAFE, "contain", 0);
       else if (first && detail === null && !reducedMotion()) {
         detail = detailRect(w, h, current.naturalWidth, current.naturalHeight);
         place(detail, "cover", 0);

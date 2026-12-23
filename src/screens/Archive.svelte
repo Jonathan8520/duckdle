@@ -1,7 +1,9 @@
 <script lang="ts">
-  // Défis précédents : tous les numéros parus, du plus récent au plus ancien, rangés par mois.
+  // Éditions précédentes : tous les numéros parus, du plus récent au plus ancien, rangés par mois.
+  // Une édition commencée montre sa planche, avec les encres déjà passées.
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import Marks from "../ui/Marks.svelte";
+  import Poster from "../ui/Poster.svelte";
   import Empty from "../ui/Empty.svelte";
   import Button from "../ui/Button.svelte";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
@@ -10,6 +12,7 @@
   import { dailyResult, archiveResult, shownMarks } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { daysBetween } from "../lib/dates";
+  import { hasEdition, inkCount, inksOf, loadEdition, type Ink } from "../lib/edition";
   import { href } from "../lib/router.svelte";
   import { t, formatNumber, formatDate, capitalize, orOffline } from "../lib/i18n.svelte";
 
@@ -58,6 +61,7 @@
         marks: own ? shownMarks(own) : [],
         replay: Boolean(replay),
         rounds: game.rounds.length,
+        inks: hasEdition(day) ? inksOf(day) : null,
       };
       const key = day.slice(0, 7);
       let group = groups[groups.length - 1];
@@ -79,7 +83,11 @@
     marks: ReturnType<typeof shownMarks>;
     replay: boolean;
     rounds: number;
+    // Édition à quatre jeux : les encres déjà passées. null : seulement le grand défi.
+    inks: Record<Ink, boolean> | null;
   }
+
+  const link = (row: Row): string => (row.today ? "#/" : href(row.inks ? "edition" : "daily", row.day));
 </script>
 
 {#if failed}
@@ -92,10 +100,6 @@
       <h1 class="title">{t("past.title")}</h1>
       <p class="lede">{t("past.lede")}</p>
     </header>
-
-    {#if daily && months.length === 0}
-      <p class="lede">{t("past.first")}</p>
-    {/if}
 
     {#if !daily}
       <ol class="list ghost" aria-hidden="true">
@@ -111,11 +115,22 @@
         <ol class="list">
           {#each month.rows as row (row.day)}
             <li>
-              <a class="row" class:today={row.today} class:played={row.own} href={row.today ? href("daily") : href("daily", row.day)}>
+              <a class="row" class:today={row.today} class:played={row.own} class:edition={row.inks} href={link(row)}>
                 <span class="n display num">{formatNumber(row.n)}</span>
                 <span class="date">{capitalize(formatDate(row.day, { weekday: "long", day: "numeric", month: "long" }))}</span>
-                <span class="mode">{row.mode}</span>
-                {#if row.own}
+                <span class="mode">{row.inks ? t("past.games") : row.mode}</span>
+                {#if row.inks}
+                  {@const count = inkCount(row.inks)}
+                  {#if count > 0}
+                    {#await loadEdition(row.day) then edition}
+                      {#if edition}<span class="mini"><Poster image={edition.poster[3]} inks={row.inks} /></span>{/if}
+                    {:catch}<!-- la ligne se lit sans sa planche -->{/await}
+                  {/if}
+                  <span class="status">
+                    {#if row.today && count === 0}<span class="play">{t("past.today")}</span>
+                    {:else}<span class="inks" role="img" aria-label={t("past.inks", { n: count })}>{#each ["y", "c", "m", "k"] as const as ink (ink)}<i class={ink} class:on={row.inks[ink]}></i>{/each}</span>{/if}
+                  </span>
+                {:else if row.own}
                   <span class="status result">
                     <Marks marks={row.marks} total={row.rounds} size="sm" />
                     <span class="score num">{formatNumber(row.own.score)} {t("common.pts")}{#if row.replay}<span class="replay"> · {t("past.replayed")}</span>{/if}</span>
@@ -176,10 +191,10 @@
   }
   .row {
     display: grid;
-    grid-template-columns: 56px minmax(0, 1fr) auto 20px;
+    grid-template-columns: 56px minmax(0, 1fr) auto auto 20px;
     grid-template-areas:
-      "n date status chev"
-      "n mode status chev";
+      "n date status mini chev"
+      "n mode status mini chev";
     align-items: center;
     column-gap: 14px;
     min-height: 68px;
@@ -256,6 +271,44 @@
     font-size: 13px;
     white-space: nowrap;
   }
+  .inks {
+    display: flex;
+    gap: 5px;
+  }
+  .inks i {
+    width: 16px;
+    height: 16px;
+    border: 2px solid var(--ink-3);
+    border-radius: 50%;
+  }
+  .inks .on {
+    border-color: var(--ink);
+  }
+  .y.on {
+    background: var(--print-y);
+  }
+  .c.on {
+    background: var(--print-c);
+  }
+  .m.on {
+    background: var(--print-m);
+  }
+  .k.on {
+    background: var(--print-k);
+  }
+  /* La planche d'une édition commencée prend la place de droite, sur toute la hauteur. */
+  .mini {
+    grid-area: mini;
+    align-self: center;
+    width: 58px;
+    aspect-ratio: 0.72;
+    border: var(--line) solid var(--ink);
+    border-radius: 3px;
+    overflow: hidden;
+  }
+  .mini :global(.marks) {
+    display: none;
+  }
   .todo {
     color: var(--ink-3);
     font-size: 14px;
@@ -266,11 +319,11 @@
      passe sur sa propre ligne, dessous. */
   @media (max-width: 560px) {
     .row {
-      grid-template-columns: 44px minmax(0, 1fr);
+      grid-template-columns: 44px minmax(0, 1fr) auto;
       grid-template-areas:
-        "n date"
-        "n mode"
-        "n status";
+        "n date mini"
+        "n mode mini"
+        "n status mini";
       column-gap: 12px;
       row-gap: 2px;
     }
@@ -307,11 +360,11 @@
       display: grid;
     }
     .row {
-      grid-template-columns: 56px minmax(0, 1fr);
+      grid-template-columns: 56px minmax(0, 1fr) auto;
       grid-template-areas:
-        "n date"
-        "n mode"
-        "n status";
+        "n date mini"
+        "n mode mini"
+        "n status mini";
       align-content: start;
       padding: 12px 8px 12px 4px;
     }

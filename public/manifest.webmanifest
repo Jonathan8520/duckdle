@@ -1,7 +1,7 @@
 {
   "name": "Duckdle",
   "short_name": "Duckdle",
-  "description": "Une case de BD Disney, neuf dessinateurs, quinze secondes. Qui l'a dessinée ?",
+  "description": "Quatre petits jeux par jour avec de vraies planches de BD Disney.",
   "lang": "fr",
   "dir": "ltr",
   "start_url": "./",
@@ -18,7 +18,7 @@
     { "src": "icons/favicon.svg", "sizes": "any", "type": "image/svg+xml" }
   ],
   "shortcuts": [
-    { "name": "Défi du jour", "url": "./#/jour", "icons": [{ "src": "icons/shortcut-daily.png", "sizes": "96x96", "type": "image/png" }] },
+    { "name": "Le grand défi", "url": "./#/jour", "icons": [{ "src": "icons/shortcut-daily.png", "sizes": "96x96", "type": "image/png" }] },
     { "name": "L'atelier", "url": "./#/atelier", "icons": [{ "src": "icons/shortcut-atelier.png", "sizes": "96x96", "type": "image/png" }] }
   ]
 }

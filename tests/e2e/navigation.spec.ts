@@ -1,12 +1,16 @@
 // L'appli se parcourt : accueil, onglets, retour, et aucun écran ne déborde en largeur.
-import { test, expect, open, DAILY_NUMBER } from "./fixtures";
+import { test, expect, open, panel, DAILY_NUMBER } from "./fixtures";
 
-test("l'accueil montre le défi du jour et les modes", async ({ page, errors }) => {
+const HOME = { level: 1, name: /Édition/ } as const;
+
+test("l'accueil montre l'édition du jour et les modes", async ({ page, errors }) => {
   await open(page);
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
-  await expect(page.locator(".daily")).toContainText(String(DAILY_NUMBER));
-  await expect(page.getByRole("link", { name: "Jouer le défi" })).toHaveAttribute("href", "#/jour");
-  await expect(page.getByRole("heading", { name: "Modes" })).toBeVisible();
+  await expect(page.getByRole("heading", HOME)).toContainText(String(DAILY_NUMBER));
+  await expect(page.locator("[data-game]")).toHaveCount(4);
+  await expect(panel(page, "daily")).toHaveAttribute("href", "#/jour");
+  await expect(panel(page, "odd")).toHaveAttribute("href", "#/intrus");
+  await expect(page.getByRole("link", { name: /InducksButBetter/ })).toHaveAttribute("href", "https://inducksbutbetter-demo.pages.dev");
+  await expect(page.getByRole("heading", { name: "Qui a dessiné ?" })).toBeVisible();
   await expect(page.locator(".shelf li").first()).toBeVisible();
   // Les rayons changent la liste des modes. Un pays porte son seul nom, sans préfixe répété.
   await page.getByRole("tab", { name: "Par pays" }).click();
@@ -36,14 +40,14 @@ test("un mode retiré le dit, sans proposer de réessayer", async ({ page }) => 
   await expect(page.getByText("Ce mode n'est plus proposé, ou l'adresse est incomplète.")).toBeVisible();
   await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
   await page.getByRole("link", { name: "Retour à l'accueil" }).click();
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
+  await expect(page.getByRole("heading", HOME)).toBeVisible();
 });
 
 test("chaque onglet ouvre son écran, et le retour revient", async ({ page, isMobile }) => {
   await open(page);
   const nav = page.getByRole("navigation", { name: "Menu" });
   const screens: [string, RegExp][] = [
-    ["Défis", /Défis précédents/],
+    ["Éditions", /Éditions précédentes/],
     ["Atelier", /L'atelier/],
     ["Stats", /Mes statistiques/],
   ];
@@ -60,10 +64,10 @@ test("chaque onglet ouvre son écran, et le retour revient", async ({ page, isMo
   await page.goBack();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/Mes statistiques/);
   await page.getByRole("link", { name: "Duckdle, accueil" }).click();
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
+  await expect(page.getByRole("heading", HOME)).toBeVisible();
 });
 
-for (const hash of ["#/", "#/defis", "#/atelier", "#/stats", "#/profil", "#/aide", "#/jouer/debutant"]) {
+for (const hash of ["#/", "#/defis", "#/atelier", "#/stats", "#/profil", "#/aide", "#/jouer/debutant", "#/intrus", "#/frise", "#/titre"]) {
   test(`pas de défilement horizontal sur ${hash} (320 px)`, async ({ page }) => {
     await page.setViewportSize({ width: 320, height: 640 });
     await open(page, hash);
@@ -76,5 +80,5 @@ for (const hash of ["#/", "#/defis", "#/atelier", "#/stats", "#/profil", "#/aide
 
 test("une adresse inconnue ramène à l'accueil", async ({ page }) => {
   await open(page, "#/nulle-part");
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
+  await expect(page.getByRole("heading", HOME)).toBeVisible();
 });

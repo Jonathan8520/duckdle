@@ -12,6 +12,10 @@ export type RouteName =
   | "review"
   | "daily"
   | "challenge"
+  | "odd"
+  | "line"
+  | "title"
+  | "edition"
   | "end"
   | "atelier"
   | "archive"
@@ -35,6 +39,11 @@ const SECTIONS: Record<string, RouteName> = {
   revision: "review",
   jour: "daily",
   defi: "challenge",
+  // Les petits jeux : ceux du jour, d'un jour passé (#/intrus/2026-12-24) ou sans fin (#/intrus/sans-fin).
+  intrus: "odd",
+  frise: "line",
+  titre: "title",
+  edition: "edition",
   fin: "end",
   atelier: "atelier",
   defis: "archive",
@@ -44,7 +53,7 @@ const SECTIONS: Record<string, RouteName> = {
 };
 
 // Écrans de partie : on y arrive toujours en haut de page.
-const GAME_ROUTES: RouteName[] = ["play", "practice", "review", "daily", "challenge", "end"];
+const GAME_ROUTES: RouteName[] = ["play", "practice", "review", "daily", "challenge", "end", "odd", "line", "title"];
 
 export function parse(hash: string): { name: RouteName; arg: string } {
   const path = hash.replace(/^#\/?/, "").replace(/[?].*$/, "");

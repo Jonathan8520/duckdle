@@ -65,7 +65,7 @@
 
   const problems = {
     unavailable: (): Problem => ({ icon: CloudOff, title: t("problem.title"), text: orOffline(t("game.mode_unavailable")), retry: true }),
-    daily: (text: string): Problem => ({ icon: CalendarX, title: t("daily.title"), text, link: { label: t("home.archives.title"), href: href("archive") } }),
+    daily: (text: string): Problem => ({ icon: CalendarX, title: t("daily.title"), text, link: { label: t("past.title"), href: href("archive") } }),
     link: (text: string): Problem => ({ icon: Link2Off, title: t("challenge.title"), text, link: { label: t("common.back_home"), href: "#/" } }),
     gone: (): Problem => ({ icon: SearchX, title: t("game.mode_gone_title"), text: t("game.mode_gone"), link: { label: t("common.back_home"), href: "#/" } }),
   };

@@ -53,6 +53,33 @@ if (!existsSync(join(site, "data/meta.json"))) {
     }
   }
   console.log(`Défis du jour : ${Object.keys(daily.days).length} jours`);
+
+  // Éditions : les trois petits jeux de chaque jour, complets et justes.
+  const editions = existsSync(join(site, "data/edition")) ? readdirSync(join(site, "data/edition")).sort() : [];
+  const known = (code) => artists[code] || archive.artists?.[code];
+  for (const file of editions) {
+    const edition = read(`data/edition/${file}`);
+    const wrong = (text) => problems.push(`Édition ${file} : ${text}`);
+    if (`${edition.day}.json` !== file) wrong("jour différent du nom du fichier");
+    if (!daily.days[edition.day]) wrong("aucun grand défi ce jour-là");
+    if (edition.odd.length !== 5 || edition.line.length !== 7) wrong("jeu incomplet");
+    for (const round of edition.odd) {
+      const others = new Set(round.items.filter((_, i) => i !== round.odd).map((row) => row[2]));
+      if (round.items.length !== 4 || others.size !== 1 || others.has(round.items[round.odd]?.[2])) wrong("intrus mal formé");
+    }
+    if (new Set(edition.line.map((row) => row[6])).size !== edition.line.length || edition.line.some((row) => !row[6])) wrong("frise sans année ou avec deux années égales");
+    for (const [lang, rounds] of Object.entries(edition.title)) {
+      if (rounds.length !== 5) wrong(`titres incomplets en ${lang}`);
+      for (const round of rounds) if (round.options[round.answer]?.[0] !== round.item[1] || new Set(round.options.map((o) => o[1])).size !== 4) wrong(`titre mal formé en ${lang}`);
+    }
+    for (const row of [edition.poster, ...edition.odd.flatMap((r) => r.items), ...edition.line, ...Object.values(edition.title).flat().map((r) => r.item)]) if (!known(row[2])) wrong(`dessinateur inconnu ${row[2]}`);
+  }
+  // Chaque jour du calendrier à venir a son édition.
+  if (editions.length) {
+    const first = editions[0].slice(0, 10);
+    for (const day of Object.keys(daily.days)) if (day >= first && !editions.includes(`${day}.json`)) problems.push(`Pas d'édition le ${day}`);
+  }
+  console.log(`Éditions du jour : ${editions.length}`);
 }
 
 // Traductions : mêmes clés et mêmes variables que le français, et aucune clé utilisée

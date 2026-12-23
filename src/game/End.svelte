@@ -23,10 +23,12 @@
   import Play from "@lucide/svelte/icons/play";
   import Timer from "@lucide/svelte/icons/timer";
   import CalendarDays from "@lucide/svelte/icons/calendar-days";
+  import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import Trophy from "@lucide/svelte/icons/trophy";
   import Button from "../ui/Button.svelte";
   import ComicImage from "../ui/ComicImage.svelte";
   import Marks from "../ui/Marks.svelte";
+  import PrintStrip from "../ui/PrintStrip.svelte";
   import Histogram from "../ui/Histogram.svelte";
   import type { GameSetup } from "../lib/setup";
   import type { People } from "../lib/data.svelte";
@@ -38,6 +40,7 @@
   import { secondsUntilMidnight } from "../lib/dates";
   import { t, formatNumber, formatDate, quote } from "../lib/i18n.svelte";
   import { href } from "../lib/router.svelte";
+  import { hasEdition, nextGame, shareText } from "../lib/edition";
 
   interface Props {
     setup: Pick<GameSetup, "kind" | "modeId" | "day" | "number" | "target" | "zen" | "artists" | "rounds">;
@@ -65,6 +68,10 @@
   // Partie classique d'un mode (ni entraînement, ni révision) : record et défi à un ami.
   const plain = $derived(setup.kind === "mode" && !setup.zen && !review);
   const record = $derived(plain && !already && best > 0 && score > best);
+
+  // Le grand défi fait partie d'une édition à quatre jeux : il a son encre, et une suite.
+  const edition = $derived(daily && !partial && setup.day && hasEdition(setup.day) ? setup.day : null);
+  const following = $derived(edition ? nextGame(edition) : null);
 
   const kicker = $derived.by(() => {
     if (setup.zen) return t("end.kicker.practice", { mode });
@@ -174,6 +181,10 @@
 
   // Défi du jour : lien vers le défi du jour ; défi passé : lien vers ce jour-là.
   function shareDaily(): void {
+    if (edition) {
+      shareOrCopy(shareText(edition, setup.number ?? 0), siteBase()).then(report);
+      return;
+    }
     const archive = setup.kind === "archive" && setup.day;
     const head = !setup.number
       ? "Duckdle"
@@ -221,14 +232,19 @@
       {/if}
       {#if challengeNote}<p class="challenge">{challengeNote}</p>{/if}
       {#if nextDaily}
-        <p class="next-daily"><Timer size={16} strokeWidth={2.4} aria-hidden="true" />{t("daily.next", { time: countdown })}</p>
+        <p class="next-daily"><Timer size={16} strokeWidth={2.4} aria-hidden="true" />{t("home.next_in", { time: countdown })}</p>
       {/if}
     </header>
 
+    {#if edition}<div class="print"><PrintStrip day={edition} ink="k" fresh={!already} /></div>{/if}
+
     <div class="actions">
-      {#if daily}
+      {#if edition}
+        {#if following}<Button variant="primary" size="lg" iconAfter={ArrowRight} href={href(following, setup.kind === "archive" ? edition : "")}>{t(`mini.${following}.name`)}</Button>{/if}
+        <Button variant={following ? "outline" : "primary"} size="lg" icon={Share2} onclick={shareDaily}>{t("edition.share")}</Button>
+      {:else if daily}
         <Button variant="primary" size="lg" icon={Share2} onclick={shareDaily}>{t("end.share")}</Button>
-        <Button variant="outline" size="lg" icon={CalendarDays} href={href("archive")}>{t("home.archives.title")}</Button>
+        <Button variant="outline" size="lg" icon={CalendarDays} href={href("archive")}>{t("past.title")}</Button>
       {:else if setup.zen || review}
         <Button variant="primary" size="lg" icon={RotateCcw} href={replayHref || "#/"}>{t("end.replay")}</Button>
         <Button variant="outline" size="lg" icon={Timer} href={href("play", setup.modeId)}>{review ? t("end.play_normal") : t("end.play_for_real")}</Button>
@@ -324,6 +340,9 @@
   }
   .marks {
     margin-top: 18px;
+  }
+  .print {
+    margin-top: 20px;
   }
   .verdict {
     max-width: 34ch;

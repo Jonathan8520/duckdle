@@ -1,8 +1,8 @@
-/* Duckdle : un magazine de BD imprimé, devenu appli.
-   Papier journal, encre noire et deux encres d'impression : le jaune bec de canard veut dire
-   « agir » (bouton principal, bonus de rapidité, onglet actif), le bleu marin veut dire
-   « juste ». Le rouge ne sert qu'à l'erreur. Pas d'ombre floue, pas de dégradé : le relief
-   vient des tons de papier et des filets d'encre. */
+/* Duckdle : un magazine de BD qui s'imprime sous tes yeux.
+   Papier journal et les quatre encres d'une presse : jaune, cyan, magenta, noir. Chaque jeu de
+   l'édition du jour a la sienne. Hors de l'édition, le jaune bec de canard veut dire « agir »
+   (bouton principal, onglet actif) et le bleu marin « juste » ; le rouge ne sert qu'à l'erreur.
+   Pas d'ombre floue, pas de dégradé : le relief vient des tons de papier et des filets. */
 
 /* Le zéro d'Atkinson Hyperlegible est barré ; celui-ci est rond, avec les mêmes chasses
    (scripts/make_zero_font.py, licence OFL dans fonts/OFL.txt). Il ne couvre que « 0 ». */
@@ -35,6 +35,13 @@
   --dot: rgba(31, 78, 140, 0.3);
   --scrim: rgba(22, 19, 14, 0.42);
   --halftone: rgba(22, 19, 14, 0.13);
+  /* Les quatre encres, les mêmes en clair et en sombre : c'est de l'encre, pas de la lumière. */
+  --print-y: #ffc414;
+  --print-c: #55c3e4;
+  --print-m: #f48cb8;
+  --print-k: #16130e;
+  --on-print: #16130e;
+  --on-print-k: #fbf8f1;
   color-scheme: light;
 
   --f-display: "Big Shoulders Display Variable", "Arial Narrow", "Roboto Condensed", sans-serif;

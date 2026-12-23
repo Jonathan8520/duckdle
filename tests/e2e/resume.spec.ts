@@ -1,7 +1,7 @@
 // Défi du jour interrompu : il se reprend où il en était, la case quittée compte comme ratée.
 // Une case dont l'image ne vient pas se réessaie ou se passe, sans pénalité.
 import { readFileSync } from "node:fs";
-import { test, expect, open, start, answer, TODAY } from "./fixtures";
+import { test, expect, open, panel, start, answer, TODAY } from "./fixtures";
 
 const read = (name: string) => JSON.parse(readFileSync(new URL(`../../public/data/${name}`, import.meta.url), "utf8"));
 const daily = read("daily.json") as { days: Record<string, { mode: string; rounds: string[] }> };
@@ -24,7 +24,7 @@ function artistsByImage(): Map<string, string> {
 
 test("un défi du jour quitté se reprend, la case ouverte compte comme ratée", async ({ page }) => {
   await open(page);
-  await page.getByRole("link", { name: "Jouer le défi" }).click();
+  await panel(page, "daily").click();
   await start(page);
   await answer(page, 0);
   await answer(page, 1);
@@ -34,12 +34,12 @@ test("un défi du jour quitté se reprend, la case ouverte compte comme ratée",
   const dialog = page.getByRole("dialog", { name: "Quitter la partie ?" });
   await expect(dialog).toContainText("comptera comme ratée");
   await dialog.getByRole("button", { name: "Quitter", exact: true }).click();
-  await expect(page.getByRole("heading", { name: "Défi du jour" })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 1, name: /Édition/ })).toBeVisible();
 
   // L'accueil propose de reprendre, avec les trois cases déjà comptées.
-  const resume = page.getByRole("link", { name: "Reprendre le défi" });
-  await expect(resume).toBeVisible();
-  await expect(page.locator(".daily .mark:not(.none)")).toHaveCount(3);
+  const resume = panel(page, "daily");
+  await expect(resume).toContainText("Reprendre");
+  await expect(resume.locator(".mark:not(.none)")).toHaveCount(3);
   await resume.click();
   await expect(page.getByText("On reprend ?")).toBeVisible();
   await page.locator(".go button").click();
@@ -56,7 +56,7 @@ test("un défi du jour quitté se reprend, la case ouverte compte comme ratée",
   await expect(page.locator("ol.marks li.time")).toHaveCount(2);
   // Fini : plus de reprise possible.
   await open(page);
-  await expect(page.getByRole("link", { name: "Voir mon résultat" })).toBeVisible();
+  await expect(panel(page, "daily")).toContainText("Revoir");
 });
 
 test("une case dont l'image ne vient pas se réessaie ou se passe", async ({ page, errors }) => {

@@ -8,9 +8,11 @@ const daily = JSON.parse(readFileSync(new URL("../../public/data/daily.json", im
 };
 const days = Object.keys(daily.days).sort();
 
-// Un jour du calendrier publié, assez loin du début pour avoir des défis passés.
-export const TODAY = days[Math.min(days.length - 3, 20)];
+// Un jour du calendrier publié, avec des éditions à quatre jeux avant lui.
+export const TODAY = days[days.length - 3];
 export const YESTERDAY = days[days.indexOf(TODAY) - 1];
+// Un jour d'avant les éditions : seulement le grand défi.
+export const OLD_DAY = "2026-12-20";
 export const DAILY_NUMBER = Math.round((Date.parse(TODAY) - Date.parse(daily.launch)) / 86_400_000) + 1;
 
 // Une planche factice à la taille de celles d'Inducks (277 × 400), dessinée en SVG.
@@ -71,4 +73,15 @@ export async function answer(page: Page, k = 0): Promise<void> {
 export async function playAll(page: Page, rounds = 8): Promise<void> {
   await start(page);
   for (let i = 0; i < rounds; i++) await answer(page, i);
+}
+
+// Les cases des quatre jeux sur l'accueil, et leur bouton.
+export const panel = (page: Page, id: "odd" | "line" | "title" | "daily") => page.locator(`[data-game="${id}"]`);
+
+// Joue un petit jeu jusqu'au bout, au hasard.
+export async function playMini(page: Page, choice: string, rounds: number): Promise<void> {
+  for (let i = 0; i < rounds; i++) {
+    await page.locator(choice).nth(i % 2).click();
+    await page.locator("footer button").click();
+  }
 }

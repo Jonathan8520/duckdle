@@ -10,6 +10,7 @@ on:
     branches: [main]
     paths:
       - "pipeline/build_data.py"
+      - "scripts/build-edition.mjs"
       - ".github/workflows/data.yml"
   workflow_dispatch:
     inputs:
@@ -58,6 +59,10 @@ jobs:
 
       - name: Construire les données
         run: python pipeline/build_data.py --archive isv.tgz --out public/data ${{ inputs.force && '--force' || '' }}
+
+      # Les petits jeux du jour, tirés de ces données. Une édition déjà écrite ne change plus.
+      - name: Écrire les éditions du jour
+        run: node scripts/build-edition.mjs
 
       # Avant d'enregistrer quoi que ce soit : des données cassées sur main bloqueraient
       # ensuite tous les déploiements, corrections du site comprises.

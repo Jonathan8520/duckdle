@@ -15,6 +15,8 @@
   import Stats from "./screens/Stats.svelte";
   import Profile from "./screens/Profile.svelte";
   import Help from "./screens/Help.svelte";
+  import Mini from "./screens/Mini.svelte";
+  import Edition from "./screens/Edition.svelte";
 
   // Écran affiché : il ne change qu'à une vraie navigation (pas quand la fin de partie
   // remplace l'adresse par #/fin sans changer d'écran).
@@ -50,7 +52,7 @@
   });
 
   // Titre de l'onglet : celui de l'écran (historique du navigateur, lecteurs d'écran).
-  const TITLES: Partial<Record<string, string>> = { archive: "past.title", atelier: "atelier.title", stats: "stats.title", profile: "tab.profile", help: "about.title" };
+  const TITLES: Partial<Record<string, string>> = { archive: "past.title", atelier: "atelier.title", stats: "stats.title", profile: "tab.profile", help: "about.title", odd: "mini.odd.name", line: "mini.line.name", title: "mini.title.name", edition: "past.title" };
   $effect(() => {
     const key = view.name === "daily" ? (view.arg ? "past.title" : "daily.title") : TITLES[view.name];
     document.title = key ? `${t(key)} · Duckdle` : t("app.title");
@@ -90,6 +92,10 @@
         <Home />
       {:else if view.name === "play" || view.name === "practice" || view.name === "review" || view.name === "daily" || view.name === "challenge"}
         <Play route={view} />
+      {:else if view.name === "odd" || view.name === "line" || view.name === "title"}
+        <Mini route={view} />
+      {:else if view.name === "edition"}
+        <Edition day={view.arg} />
       {:else if view.name === "archive"}
         <Archive />
       {:else if view.name === "atelier"}

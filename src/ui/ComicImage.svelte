@@ -1,7 +1,8 @@
 <script lang="ts">
-  // Planche venue d'Inducks : chargement différé, fondu à l'arrivée, repli si elle manque.
+  // Une planche : chargement différé, fondu à l'arrivée, autres sources si la première ne répond
+  // pas (images.ts), et un repli quand aucune ne la donne.
   import ImageOff from "@lucide/svelte/icons/image-off";
-  import { imageUrl } from "../lib/data.svelte";
+  import { imageSources, reportImage } from "../lib/images";
   import { t } from "../lib/i18n.svelte";
 
   interface Props {
@@ -15,33 +16,76 @@
     fit?: "cover" | "contain";
     // Agrandissement autour de `position` (vignette cadrée sur une case).
     zoom?: number;
+    // Aucune source n'a donné la planche.
+    onfail?: () => void;
+    onready?: () => void;
   }
-  let { image, alt = "", position = "50% 55%", duotone = false, eager = false, fit = "cover", zoom = 1 }: Props = $props();
-  let state = $state<"loading" | "ready" | "failed">("loading");
-  const src = $derived(imageUrl({ image }));
+  let { image, alt = "", position = "50% 55%", duotone = false, eager = false, fit = "cover", zoom = 1, onfail, onready }: Props = $props();
 
+  const PATIENCE_MS = 9000;
+  let phase = $state<"loading" | "ready" | "failed">("loading");
+  let sources = $state.raw<string[]>([]);
+  let at = $state(0);
+  const src = $derived(sources[at]);
+
+  $effect.pre(() => {
+    sources = imageSources(image);
+    at = 0;
+    phase = "loading";
+  });
+
+  function next(failed: string): void {
+    // Une source déjà abandonnée peut encore répondre : elle ne compte plus.
+    if (failed !== src || phase !== "loading") return;
+    reportImage(failed, false);
+    if (at + 1 < sources.length) at += 1;
+    else {
+      phase = "failed";
+      onfail?.();
+    }
+  }
+  // Une source muette ne bloque pas la planche. Le compte ne part qu'une fois l'image demandée :
+  // une vignette loin de l'écran attend son tour sans que rien ne soit en panne.
+  let img = $state<HTMLImageElement>();
+  let near = $state(false);
   $effect(() => {
-    src;
-    state = "loading";
+    if (eager || !img || typeof IntersectionObserver === "undefined") {
+      near = true;
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => entry.isIntersecting && (near = true), { rootMargin: "300px" });
+    observer.observe(img);
+    return () => observer.disconnect();
+  });
+  $effect(() => {
+    if (!near || phase !== "loading" || !src) return;
+    const current = src;
+    const timer = setTimeout(() => next(current), PATIENCE_MS);
+    return () => clearTimeout(timer);
   });
 </script>
 
-<span class="comic" class:duotone class:ready={state === "ready"} class:contain={fit === "contain"}>
-  {#if state !== "failed"}
+<span class="comic" class:duotone class:ready={phase === "ready"} class:contain={fit === "contain"}>
+  {#if phase !== "failed"}
     <img
+      bind:this={img}
       {src}
       {alt}
       loading={eager ? "eager" : "lazy"}
       decoding="async"
       referrerpolicy="no-referrer"
+      draggable="false"
       style:object-position={position}
       style:transform={zoom !== 1 ? `scale(${zoom})` : undefined}
       style:transform-origin={zoom !== 1 ? position : undefined}
       onload={(event) => {
-        const img = event.currentTarget as HTMLImageElement;
-        state = img.naturalWidth < 60 ? "failed" : "ready";
+        const loaded = event.currentTarget as HTMLImageElement;
+        if (loaded.naturalWidth < 60) return next(src);
+        reportImage(src, true);
+        phase = "ready";
+        onready?.();
       }}
-      onerror={() => (state = "failed")}
+      onerror={() => next(src)}
     />
   {:else}
     <span class="missing" role="img" aria-label={t("common.image_missing")}>

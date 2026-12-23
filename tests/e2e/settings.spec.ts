@@ -18,7 +18,7 @@ test("changer de langue traduit l'appli et reste au rechargement", async ({ page
 for (const lang of ["en", "it", "de", "es", "pt", "nl", "da", "nb", "sv", "fi"]) {
   test(`l'accueil s'affiche en ${lang} sans clé brute`, async ({ page }) => {
     await open(page, "#/", lang);
-    await expect(page.locator(".daily")).toBeVisible();
+    await expect(page.locator("[data-game]")).toHaveCount(4);
     const text = await page.locator("body").innerText();
     expect(text).not.toMatch(/\b[a-z]+\.[a-z_]+(\.[a-z_]+)?\b(?![a-z])/);
   });

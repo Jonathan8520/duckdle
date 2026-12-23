@@ -14,6 +14,7 @@
   import { ROUND_MS, type Engine } from "../lib/engine.svelte";
   import { panelShare, type PanelStat } from "../lib/online.svelte";
   import { pageSlide } from "../lib/slides";
+  import type { Item } from "../lib/data.svelte";
   import { shell, askConfirm, confirmState, gallery, openGallery, haptic } from "../lib/ui.svelte";
   import { setGuard } from "../lib/router.svelte";
   import { t, formatNumber } from "../lib/i18n.svelte";
@@ -180,6 +181,16 @@
     return Boolean((document.activeElement as Element | null)?.closest?.("button, a, input, select, textarea"));
   }
 
+  // Après une erreur, une autre planche de chacun des deux dessinateurs, de la même époque.
+  const compare = $derived.by((): Item[] => {
+    if (!result || result.correct || !result.guess || !setup) return [];
+    const near = (code: string) =>
+      (setup.spares.get(code) ?? [])
+        .filter((item) => item.story !== result.item.story)
+        .sort((a, b) => Math.abs((a.year ?? 0) - (result.item.year ?? 0)) - Math.abs((b.year ?? 0) - (result.item.year ?? 0)))[0];
+    const pair = [near(result.answer), near(result.guess)];
+    return pair.every(Boolean) ? pair : [];
+  });
   const share = $derived(result && crowd ? panelShare(crowd.get(result.item.id)) : null);
   // Dessinateurs déjà réponse d'une case, avec le verdict de cette case (sauf la case en cours).
   const usedMarks = $derived.by(() => {
@@ -285,7 +296,7 @@
       <p class="visually-hidden" aria-live="assertive">{announce}</p>
       {#if result && answerShown && setup}
         <div class="answer-slot">
-          <Answer {result} people={setup.people} last={engine?.last ?? false} {zen} {share} onnext={next} onexpand={expand} />
+          <Answer {result} people={setup.people} last={engine?.last ?? false} {zen} {share} {compare} onnext={next} onexpand={expand} oncompare={(i) => setup && openGallery(compare.map((item) => pageSlide(item, setup.people)), i)} />
         </div>
       {/if}
     </div>

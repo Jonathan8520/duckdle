@@ -1,9 +1,10 @@
 <script lang="ts">
-  // Comment jouer : le principe, les points, les modes, d'où viennent les cases, les crédits.
+  // Comment jouer : l'édition du jour et ses quatre jeux, le grand défi, les modes, d'où viennent les cases, les crédits.
   import Rich from "../ui/Rich.svelte";
   import BackLink from "../ui/BackLink.svelte";
   import { loadMeta, type Meta } from "../lib/data.svelte";
   import { href } from "../lib/router.svelte";
+  import { GAMES } from "../lib/edition";
   import { groupModes, homeKiosk, modeName, modeBlurb } from "../lib/modes";
   import { t, formatDate, capitalize } from "../lib/i18n.svelte";
 
@@ -24,15 +25,12 @@
     const named = g ? [...g.selection, ...g.universe, ...g.era].map((m) => ({ label: modeName(m), text: meta ? modeBlurb(m, meta) : "" })) : [];
     const other = g ? [...(kiosk ? [kiosk] : []), ...g.production].map((m) => ({ label: modeName(m), text: meta ? modeBlurb(m, meta) : "" })) : [];
     return [
-      { label: t("daily.title"), text: t("about.daily") },
-      { label: t("home.archives.title"), text: t("about.archives") },
       ...named,
       { label: t("home.group.countries"), text: t("about.modes_country") },
       ...other,
       { label: t("mode.practice"), text: t("about.practice") },
       { label: t("mode.review"), text: t("about.review") },
       { label: t("atelier.title"), text: t("about.atelier") },
-      { label: t("streak.title"), text: t("about.streak") },
       { label: t("about.medals_label"), text: t("about.medals") },
     ];
   });
@@ -46,7 +44,19 @@
   </header>
 
   <section class="block">
-    <h2 class="section-title">{t("about.rules")}</h2>
+    <h2 class="section-title">{t("about.edition")}</h2>
+    <dl class="defs">
+      {#each GAMES as game (game.id)}
+        <div><dt><i class="ink {game.ink}" aria-hidden="true"></i>{t(`mini.${game.id}.name`)}</dt><dd>{t(`mini.${game.id}.rule`)}{#if game.id === "daily"}{" "}{t("about.daily")}{/if}</dd></div>
+      {/each}
+      <div><dt>{t("endless.title")}</dt><dd>{t("endless.lede")}</dd></div>
+      <div><dt>{t("past.title")}</dt><dd>{t("past.lede")}</dd></div>
+      <div><dt>{t("streak.title")}</dt><dd>{capitalize(t("about.streak"))}</dd></div>
+    </dl>
+  </section>
+
+  <section class="block">
+    <h2 class="section-title">{t("mini.daily.name")}</h2>
     <ol class="steps">
       <li><span class="n display">1</span><p>{t("about.rules_1")}</p></li>
       <li><span class="n display">2</span><p>{t("about.rules_2")}</p></li>
@@ -102,6 +112,27 @@
     font-size: clamp(40px, 9vw, 64px);
     font-weight: 800;
     line-height: 0.95;
+  }
+  .ink {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    margin-right: 8px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+    vertical-align: -1px;
+  }
+  .y {
+    background: var(--print-y);
+  }
+  .c {
+    background: var(--print-c);
+  }
+  .m {
+    background: var(--print-m);
+  }
+  .k {
+    background: var(--print-k);
   }
   .lede {
     margin-top: 8px;
