@@ -120,9 +120,20 @@ describe("Qui a dessiné ?", () => {
   });
 });
 
+describe("titres écartés", () => {
+  it("un nom de héros, même décliné ou entre virgules", () => {
+    for (const title of ["Qui, Quo, Qua e il tesoro", "Donalds julafton", "Onkel Skrues skatt", "Kalles stora dag", "Akun loma"]) expect(playable(title)).toBe(false);
+  });
+  it("la fin d'une phrase dont l'image tient le début", () => {
+    expect(playable("als melkman in de stad")).toBe(false);
+    expect(playable("Perdus dans les Andes")).toBe(true);
+    expect(playable("¡Que viene el lobo!")).toBe(true);
+  });
+});
+
 describe("données publiées", () => {
-  const files = readdirSync(join(DATA, "edition")).sort();
-  const editions = files.map((file) => read(`edition/${file}`) as Edition);
+  const files = readdirSync(join(DATA, "days")).sort();
+  const editions = files.map((file) => read(`days/${file}`) as Edition);
   it("une édition complète par jour, sans trou, dans toutes les langues", () => {
     expect(files[0]).toBe(`${FIRST_EDITION}.json`);
     editions.forEach((edition, i) => {
@@ -139,10 +150,19 @@ describe("données publiées", () => {
       for (const rounds of Object.values(edition.title)) for (const round of rounds) expect(common).not.toContain(round.item[0]);
     }
   });
-  it("« Qui a dessiné ? » du jour ne demande que des grands noms", () => {
-    const { known, artists } = read("pages.json") as { known: number; artists: [string, unknown][] };
-    const names = new Set(artists.slice(0, known).map(([code]) => code));
-    for (const edition of editions) for (const round of edition.artist) for (const code of round.options) expect(names.has(code)).toBe(true);
+  it("« Qui a dessiné ? » du jour : quatre noms différents, tous connus de l'édition", () => {
+    // Pas de comparaison avec la liste actuelle des grands noms : elle peut changer, une édition sortie non.
+    for (const edition of editions)
+      for (const round of edition.artist) {
+        expect(new Set(round.options).size).toBe(4);
+        for (const code of round.options) expect(edition.names[code]).toBeTruthy();
+      }
+  });
+  it("les planches montrées après une erreur ont leur titre", () => {
+    for (const edition of editions) {
+      const faces = edition.artist.flatMap((r) => r.faces);
+      expect(faces.filter(([story]) => edition.titles.fr[story] ?? edition.titles.en[story]).length).toBeGreaterThan(faces.length * 0.9);
+    }
   });
   it("les réserves sans fin se jouent", () => {
     const odd = read("endless/odd.json");

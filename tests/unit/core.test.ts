@@ -73,8 +73,8 @@ describe("progression", () => {
       artists: { ...OLD.artists, CB: { seen: 7, right: 6 } },
       minis: { [DAY]: { ...OLD.minis[DAY], line: { marks: marks("++++++"), picks: [0, 1, 0, 2, 0, 1] } } },
     });
-    // Les défis finis d'alors comptent toujours pour la série ; le 22, abandonné, l'interrompt.
-    expect(store.dailyStreak(DAY, previousDay)).toBe(2);
+    // Les défis d'alors comptent toujours pour la série, même le 22, abandonné : c'était la règle.
+    expect(store.dailyStreak(DAY, previousDay)).toBe(4);
   });
   it("supporte une progression abîmée", () => {
     store.replaceState({ minis: [], arcade: null, daily: "x" });
@@ -82,28 +82,44 @@ describe("progression", () => {
   });
 
   it("un jeu fini fait un jour de série, une manche seule non", () => {
-    store.saveMini("2026-12-22", "odd", { marks: marks("+++++") });
-    store.saveMini("2026-12-23", "title", { marks: marks("-----") });
-    store.saveMini(DAY, "line", { marks: marks("+++++") });
-    expect(store.dailyStreak(DAY, previousDay)).toBe(2);
-    store.saveMini(DAY, "line", { marks: marks("+++++-") });
-    expect(store.dailyStreak(DAY, previousDay)).toBe(3);
+    store.saveMini("2026-12-25", "odd", { marks: marks("+++++") });
+    store.saveMini("2026-12-26", "title", { marks: marks("-----") });
+    store.saveMini("2026-12-27", "line", { marks: marks("+++++") });
+    expect(store.dailyStreak("2026-12-27", previousDay)).toBe(2);
+    store.saveMini("2026-12-27", "line", { marks: marks("+++++-") });
+    expect(store.dailyStreak("2026-12-27", previousDay)).toBe(3);
     expect(store.bestStreak(previousDay)).toBe(3);
     // Rejoué plus tard : il ne compte pas.
-    store.saveMini("2026-12-21", "odd", { marks: marks("+++++"), late: true });
-    expect(store.dailyStreak(DAY, previousDay)).toBe(3);
+    store.saveMini(DAY, "odd", { marks: marks("+++++"), late: true });
+    expect(store.dailyStreak("2026-12-27", previousDay)).toBe(3);
   });
-  it("un jeu commencé le jour même et fini le lendemain garde son jour dans la série", () => {
+  it("un jeu compte pour le jour où il est fini, même sur deux appareils", () => {
     store.saveMini(DAY, "odd", { marks: marks("+-") });
     store.saveMini(DAY, "odd", { marks: marks("+-+++"), late: true });
-    expect(store.playedOn(store.getState(), DAY)).toBe(true);
-    // Même chose quand la suite vient d'un autre appareil, dans les deux sens.
+    expect(store.playedOn(store.getState(), DAY)).toBe(false);
+    // Fini le jour même ici, rejoué mieux plus tard ailleurs : le jour reste joué, dans les deux sens.
     const a = store.blank();
     const b = store.blank();
-    a.minis[DAY] = { odd: { marks: marks("+") } };
+    a.minis[DAY] = { odd: { marks: marks("+-+++") } };
     b.minis[DAY] = { odd: { marks: marks("+++++"), late: true } };
     expect(store.playedOn(store.mergeMaps(structuredClone(a), structuredClone(b)), DAY)).toBe(true);
     expect(store.playedOn(store.mergeMaps(structuredClone(b), structuredClone(a)), DAY)).toBe(true);
+    // Commencé ici, fini plus tard ailleurs : il ne compte pas.
+    a.minis[DAY] = { odd: { marks: marks("+") } };
+    expect(store.playedOn(store.mergeMaps(structuredClone(a), structuredClone(b)), DAY)).toBe(false);
+  });
+  it("les séries d'avant les éditions restent ce qu'elles étaient : un jeu commencé suffisait", () => {
+    store.saveMini("2026-12-22", "odd", { marks: marks("+") });
+    store.saveMini("2026-12-23", "line", { marks: marks("+") });
+    expect(store.dailyStreak("2026-12-23", previousDay)).toBe(2);
+  });
+  it("à résultat égal, garde celui qui a les réponses données", () => {
+    const a = store.blank();
+    const b = store.blank();
+    a.minis[DAY] = { odd: { marks: marks("+-+++") } };
+    b.minis[DAY] = { odd: { marks: marks("+-+++"), picks: [0, 1, 2, 3, 0] } };
+    expect(store.mergeMaps(structuredClone(a), structuredClone(b)).minis[DAY].odd?.picks).toHaveLength(5);
+    expect(store.mergeMaps(structuredClone(b), structuredClone(a)).minis[DAY].odd?.picks).toHaveLength(5);
   });
   it("garde le meilleur résultat d'un jeu rejoué, jamais un moins avancé", () => {
     const got = () => store.getState().minis[DAY].title?.marks.join("");

@@ -4,7 +4,7 @@ export interface Rect { x: number; y: number; w: number; h: number }
 
 // Zone montrée tant qu'on n'a pas répondu : la page sans sa bande du haut (titre, souvent le nom
 // des auteurs), ni sa marge du bas et ses bords, où les crédits sont souvent imprimés.
-export const SAFE: Rect = { x: 0.06, y: 0.3, w: 0.88, h: 0.64 };
+export const SAFE: Rect = { x: 0.06, y: 0.3, w: 0.88, h: 0.6 };
 // Pour « Le bon titre », un peu plus bas encore : un titre haut sur plusieurs lignes descend souvent
 // au tiers de la page.
 export const UNTITLED: Rect = { x: 0.06, y: 0.37, w: 0.88, h: 0.57 };

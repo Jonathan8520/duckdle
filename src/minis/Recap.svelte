@@ -8,7 +8,7 @@
   import type { Row } from "../lib/minis";
   import type { Mark } from "../lib/store";
   import type { Round } from "../lib/rounds";
-  import { pageSlide, titleText, type Caption, type Page } from "../lib/slides";
+  import { pageSlide, slotText, titleText, type Caption, type Page } from "../lib/slides";
   import { openGallery } from "../lib/ui.svelte";
   import { t } from "../lib/i18n.svelte";
 
@@ -35,8 +35,12 @@
       const round = rounds[i];
       if (!round) return [];
       const pick = mark === "ko" ? picks[i] : null;
-      if (round.kind === "odd") return [{ pages: round.data.items.map((row) => caption(row)), mark, odd: round.data.odd, yours: "" }];
-      if (round.kind === "line") return [{ pages: [caption(round.card)], mark, odd: null, yours: "" }];
+      if (round.kind === "odd") return [{ pages: round.data.items.map((row) => caption(row)), mark, odd: round.data.odd, yours: pick === null ? "" : t("mini.odd.pick", { n: pick + 1 }) }];
+      if (round.kind === "line") {
+        // La place choisie se dit avec les années des planches déjà rangées à ce moment-là.
+        const years = [first, ...rounds.slice(0, i).flatMap((r, k) => (r.kind === "line" && marks[k] !== "skip" ? [r.card] : []))].flatMap((row) => (row ? [row[3]] : []));
+        return [{ pages: [caption(round.card)], mark, odd: null, yours: pick === null ? "" : slotText(years.sort((a, b) => a - b), pick) }];
+      }
       if (round.kind === "title") return [{ pages: [caption(round.data.item, round.data.options[round.data.answer][1])], mark, odd: null, yours: pick === null ? "" : round.data.options[pick][1] }];
       return [{ pages: [caption(round.data.item)], mark, odd: null, yours: pick === null ? "" : nameOf(round.data.options[pick]) }];
     });
@@ -60,7 +64,7 @@
         {@const stranger = entry.pages[entry.odd].name}
         {@const regular = entry.pages[entry.odd === 0 ? 1 : 0].name}
         <li class="four">
-          <p>{@render verdict(entry.mark)}<span><Rich key="mini.odd.explain">{#snippet odd()}<b>{stranger}</b>{/snippet}{#snippet main()}<b>{regular}</b>{/snippet}</Rich></span></p>
+          <p>{@render verdict(entry.mark)}<span><Rich key="mini.odd.explain">{#snippet odd()}<b>{stranger}</b>{/snippet}{#snippet main()}<b>{regular}</b>{/snippet}</Rich>{#if entry.yours}<span class="yours">{t("end.answered", { name: entry.yours })}</span>{/if}</span></p>
           <div class="row">
             {#each entry.pages as page, k (page.story)}
               <button type="button" class="thumb" class:odd={k === entry.odd} onclick={() => open(i, k)} aria-label="{titleText(page)}, {page.name}, {page.year}"><ComicImage image={page.image} position="50% 45%" /></button>

@@ -8,6 +8,7 @@
   import { GAMES, gameDone, gameResult, inksOf, inkCount, loadEdition, tally } from "../lib/edition";
   import { ROUNDS, type Edition } from "../lib/minis";
   import { captions, pageSlide, titleText } from "../lib/slides";
+  import { getState } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { href } from "../lib/router.svelte";
   import { shareEdition } from "../lib/share";
@@ -33,6 +34,13 @@
   });
   const count = $derived(inkCount(inks));
   const page = $derived(edition && captions((story) => edition!.titles[lang()]?.[story] ?? "", (code) => edition!.names[code] ?? code)(edition.poster));
+
+  // Tant qu'on n'a jamais joué, la légende dit ce qu'est Duckdle.
+  const newcomer = $derived.by(() => {
+    progress.version;
+    const { minis, arcade } = getState();
+    return today && !Object.keys(minis).length && !Object.keys(arcade).length;
+  });
 
   const games = $derived.by(() => {
     progress.version;
@@ -60,7 +68,7 @@
           <Button variant="outline" size="sm" icon={Newspaper} href={ibbStory(page.story)} target="_blank" rel="noopener">{t("ibb.story")}</Button>
         </div>
       {:else}
-        <p>{count === 0 ? t("edition.pitch") : t("edition.left", { n: 4 - count })}</p>
+        <p>{newcomer ? t("home.lede") : count === 0 ? t("edition.pitch") : t("edition.left", { n: 4 - count })}</p>
       {/if}
     </div>
   </section>

@@ -3,7 +3,7 @@ import { test as base, expect, type Page } from "@playwright/test";
 import { readdirSync, readFileSync } from "node:fs";
 import type { Edition, GameId } from "../../src/lib/minis";
 
-const EDITIONS = new URL("../../public/data/edition/", import.meta.url);
+const EDITIONS = new URL("../../public/data/days/", import.meta.url);
 const days = readdirSync(EDITIONS).map((file) => file.slice(0, 10)).sort();
 
 // Un jour du calendrier publié, avec des éditions avant lui. Il avance avec le calendrier :

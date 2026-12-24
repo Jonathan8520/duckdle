@@ -20,6 +20,13 @@ export function captions(titleOf: (story: string) => string, nameOf: (code: stri
   return ([story, artist, image, year], title) => ({ story, image, year, title: title ?? titleOf(story), name: nameOf(artist) });
 }
 
+// Une place de la frise, dite avec les années qui l'entourent.
+export function slotText(years: number[], i: number): string {
+  if (i <= 0) return t("mini.line.before", { year: String(years[0]) });
+  if (i >= years.length) return t("mini.line.after", { year: String(years[years.length - 1]) });
+  return t("mini.line.between", { a: String(years[i - 1]), b: String(years[i]) });
+}
+
 export const titleText = (page: Page): string => page.title || t("common.untitled");
 
 export function pageSlide(page: Page, { note = "", tone = null as Slide["tone"] } = {}): Slide {

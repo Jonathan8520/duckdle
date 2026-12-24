@@ -1,5 +1,5 @@
 // Tire les parties dans la réserve de planches (.cache/reserve.json, écrite par build_data.py) :
-//   public/data/edition/AAAA-MM-JJ.json  les quatre jeux du jour et la planche à imprimer ;
+//   public/data/days/AAAA-MM-JJ.json    les quatre jeux du jour et la planche à imprimer ;
 //   public/data/endless/                 de quoi jouer sans fin ;
 //   public/data/pages.json               les planches de chaque dessinateur (atelier, sans fin) ;
 //   public/data/titles/<langue>.json     les titres de ces planches.
@@ -51,6 +51,8 @@ const mine = byArtist(pages);
 const without = (rows, used) => rows.filter((row) => !used.has(row[0]));
 const oddPool = { pages: mine, weights, countries: new Map(Object.entries(reserve.countries)), known: new Set(known) };
 const linePool = decades(pages.filter(datedPage));
+// Un numéro d'ailleurs « en anglais » est souvent une leçon de langue, au titre bilingue ou pas traduit.
+const ENGLISH = new Set(["us", "uk", "au", "ca", "ie", "nz", "in", "sg", "my", "dc"]);
 const titlePools = Object.entries(reserve.local)
   .sort(([a], [b]) => (a < b ? -1 : 1))
   .map(([lang, rows]) => {
@@ -58,7 +60,7 @@ const titlePools = Object.entries(reserve.local)
     const key = (title) => title.toLowerCase().normalize("NFD").replace(/[^\p{L}\p{N}]+/gu, "");
     const shared = new Map();
     for (const row of rows) shared.set(key(row[7]), (shared.get(key(row[7])) ?? 0) + 1);
-    const good = rows.filter((row) => weights.has(row[1]) && playable(row[7]) && shared.get(key(row[7])) === 1);
+    const good = rows.filter((row) => (lang !== "en" || ENGLISH.has(row[5])) && weights.has(row[1]) && playable(row[7]) && shared.get(key(row[7])) === 1);
     return { lang, pages: good.map((row) => ({ row: toRow(row), title: row[7] })) };
   });
 const knownPages = new Map(known.map((code) => [code, mine.get(code).map(toRow)]));
@@ -66,8 +68,10 @@ const knownPages = new Map(known.map((code) => [code, mine.get(code).map(toRow)]
 const posters = pages.filter((row) => row[5] === "fr" && oddPool.known.has(row[1]) && goodTitle(reserve.titles.fr[row[0]] ?? ""));
 
 const langs = titlePools.map((pool) => pool.lang);
+// Sans les « (?) » et « (8) » d'Inducks ; un titre qui n'existe que dans un autre alphabet ne dirait rien.
+const legible = (title) => (/\p{Script=Latin}/u.test(title ?? "") ? title.replace(/\s*\((?:\?|\d+)\)\s*$/, "") : "");
 const titlesOf = (rows) =>
-  Object.fromEntries(langs.map((lang) => [lang, Object.fromEntries(rows.flatMap(([story]) => (reserve.titles[lang][story] ? [[story, reserve.titles[lang][story]]] : [])))]));
+  Object.fromEntries(langs.map((lang) => [lang, Object.fromEntries(rows.flatMap(([story]) => (legible(reserve.titles[lang][story]) ? [[story, legible(reserve.titles[lang][story])]] : [])))]));
 const namesOf = (codes) => Object.fromEntries([...new Set(codes)].map((code) => [code, reserve.names[code]]));
 
 // --- Éditions du jour --------------------------------------------------------------------------
@@ -127,13 +131,13 @@ function makeEdition(day) {
   if (!poster || odd.length !== ROUNDS.odd || line.length !== 1 + ROUNDS.line || artist.length !== ROUNDS.artist || Object.values(title).some((g) => g.length !== ROUNDS.title))
     throw new Error(`${day} : édition incomplète (${odd.length}, ${line.length}, ${artist.length}, ${JSON.stringify(Object.entries(title).map(([lang, g]) => [lang, g.length]))})`);
   const edition = { v: 2, day, poster, odd, line, title, artist };
-  return { ...edition, titles: titlesOf(commonPages(edition)), names: namesOf([...allPages(edition).map((row) => row[1]), ...artist.flatMap((r) => r.options)]) };
+  return { ...edition, titles: titlesOf([...commonPages(edition), ...artist.flatMap((r) => r.faces)]), names: namesOf([...allPages(edition).map((row) => row[1]), ...artist.flatMap((r) => r.options)]) };
 }
 
-mkdirSync(new URL("edition/", DATA), { recursive: true });
-const fileOf = (day) => new URL(`edition/${day}.json`, DATA);
+mkdirSync(new URL("days/", DATA), { recursive: true });
+const fileOf = (day) => new URL(`days/${day}.json`, DATA);
 const readEdition = (day) => JSON.parse(readFileSync(fileOf(day), "utf8"));
-for (const file of readdirSync(new URL("edition/", DATA)).sort()) remember(readEdition(file.slice(0, 10)));
+for (const file of readdirSync(new URL("days/", DATA)).sort()) remember(readEdition(file.slice(0, 10)));
 
 let written = 0;
 let kept = 0;
@@ -148,7 +152,7 @@ for (let day = from; day <= dayAfter(today, DAYS_AHEAD); day = dayAfter(day, 1))
     }
   }
   const edition = makeEdition(day);
-  write(`edition/${day}.json`, edition);
+  write(`days/${day}.json`, edition);
   remember(edition);
   written += 1;
 }

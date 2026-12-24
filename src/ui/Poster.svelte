@@ -29,9 +29,10 @@
     const row = (channel: number, printed: boolean) => {
       const own = [0, 0, 0];
       own[channel] = 1;
-      // Sans le noir, les autres restent très pâles : la planche attend ses traits.
-      if (printed) return set.k ? [...own, 0, 0] : [...own.map((v) => v * 0.4), 0, 0.6];
-      return set.k ? [...LUM.map((v) => v * 0.8), 0, 0.2] : [0, 0, 0, 0, 1];
+      // Sans le noir, tout est plus pâle, sur un crayonné : on voit déjà la planche, et le noir la
+      // révèle quand même le jour où on le gagne en dernier.
+      if (printed) return set.k ? [...own, 0, 0] : [...own.map((v) => v * 0.6), 0, 0.4];
+      return LUM.map((v) => v * (set.k ? 0.8 : 0.4)).concat(0, set.k ? 0.2 : 0.6);
     };
     return [row(0, set.c), row(1, set.m), row(2, set.y), [0, 0, 0, 1, 0]].flat().join(" ");
   }

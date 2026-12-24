@@ -42,7 +42,7 @@
         <div class="pair">
           {#each pair as face, i (face.code)}
             <button type="button" class:right={i === 0} onclick={() => oncompare(i)}>
-              <ComicImage image={face.image} position="50% 62%" zoom={1.5} eager />
+              <ComicImage image={face.image} position="50% 45%" zoom={1.2} eager />
               <span class="by">{nameOf(face.code)}</span>
             </button>
           {/each}
@@ -71,7 +71,7 @@
   }
   .pair button {
     position: relative;
-    height: clamp(96px, 15vh, 170px);
+    height: clamp(112px, 21vh, 260px);
     border: var(--frame) solid var(--red);
     border-radius: var(--r-frame);
     overflow: hidden;

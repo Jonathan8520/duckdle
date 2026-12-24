@@ -2,9 +2,10 @@
   // Avant, après : une planche à la fois, à glisser au bon endroit de la frise. Une planche mal
   // placée rejoint sa vraie place : la frise reste juste, et serre l'étau pour la suivante.
   import Plus from "@lucide/svelte/icons/plus";
+  import ZoomIn from "@lucide/svelte/icons/zoom-in";
   import ComicImage from "../ui/ComicImage.svelte";
   import { rightSlots, type Row } from "../lib/minis";
-  import { titleText, type Caption } from "../lib/slides";
+  import { slotText, titleText, type Caption } from "../lib/slides";
   import { reducedMotion, showKeys } from "../lib/ui.svelte";
   import { t } from "../lib/i18n.svelte";
 
@@ -36,20 +37,21 @@
     return [...sorted.slice(0, at), card, ...sorted.slice(at)];
   });
 
-  function slotLabel(i: number): string {
-    if (i === 0) return t("mini.line.before", { year: String(years[0]) });
-    if (i === years.length) return t("mini.line.after", { year: String(years[years.length - 1]) });
-    return t("mini.line.between", { a: String(years[i - 1]), b: String(years[i]) });
-  }
-
   // Glisser la planche au doigt ou à la souris ; un simple toucher sur une place suffit aussi.
   // Pendant le geste elle rapetisse et se tient au-dessus du doigt : on voit où on la pose.
   const HELD_PX = 92;
   const EDGE_PX = 44;
   let strip: HTMLElement;
   let drag = $state<{ pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; box: DOMRect; over: number | null } | null>(null);
+  // Un simple toucher agrandit la planche sur place, au même cadrage : la voir en entier montrerait
+  // parfois l'année, imprimée au bord de certaines pages.
+  let big = $state<string | undefined>();
+  function grow(box: DOMRect): string {
+    const scale = Math.max(1, Math.min((innerWidth - 24) / box.width, (innerHeight - 24) / box.height, 3));
+    return `translate(${innerWidth / 2 - (box.left + box.width / 2)}px, ${innerHeight / 2 - (box.top + box.height / 2)}px) scale(${scale})`;
+  }
   const held = $derived.by(() => {
-    if (!drag?.moved) return undefined;
+    if (!drag?.moved) return drag ? undefined : big;
     const scale = Math.min(1, HELD_PX / drag.box.width);
     const x = drag.x - (drag.box.left + drag.box.width / 2);
     const y = drag.y - (drag.box.top + drag.box.height / 2) - (drag.box.height * scale) / 2 - 22;
@@ -72,6 +74,7 @@
   function down(event: PointerEvent): void {
     // Un deuxième doigt ne reprend pas la planche déjà tenue.
     if (answered || !ready || drag || event.button !== 0) return;
+    if (big) return void (big = undefined);
     const node = event.currentTarget as HTMLElement;
     node.setPointerCapture(event.pointerId);
     drag = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false, box: node.getBoundingClientRect(), over: null };
@@ -99,8 +102,9 @@
   }
   function up(event: PointerEvent): void {
     if (event.pointerId !== drag?.pointer) return;
-    const over = drag?.over ?? null;
+    const { over, moved, box } = drag;
     drag = null;
+    if (!moved) big = big ? undefined : grow(box);
     if (over !== null) place(over);
   }
   function place(slot: number): void {
@@ -116,13 +120,16 @@
   });
 </script>
 
-<div class="line">
+<svelte:window onkeydown={(event) => big && event.key !== "Tab" && (big = undefined)} />
+
+<div class="line" style:--n={shown.length}>
   <div class="card-area">
     {#if !answered}
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="card"
         class:dragging={drag?.moved}
+        class:big={big && !drag}
         style:transform={held}
         onpointerdown={down}
         onpointermove={move}
@@ -133,6 +140,7 @@
           onready();
           onfail();
         }} />
+        {#if !big && !drag}<span class="loupe" aria-hidden="true"><ZoomIn size={18} strokeWidth={2.4} /></span>{/if}
       </div>
       <p class="ask display">{t("mini.line.ask")}</p>
     {:else}
@@ -163,14 +171,16 @@
 </div>
 
 {#snippet slot(i: number)}
-  <button type="button" class="slot" class:over={drag?.over === i} data-slot={i} disabled={!ready} aria-label={slotLabel(i)} title={slotLabel(i)} aria-keyshortcuts={showKeys && i < 9 ? String(i + 1) : undefined} onclick={() => place(i)}>
+  <button type="button" class="slot" class:over={drag?.over === i} data-slot={i} disabled={!ready} aria-label={slotText(years, i)} title={slotText(years, i)} aria-keyshortcuts={showKeys && i < 9 ? String(i + 1) : undefined} onclick={() => place(i)}>
     {#if showKeys && i < 9}<span class="key" data-key={i + 1} aria-hidden="true"></span>{:else}<Plus size={20} strokeWidth={3} aria-hidden="true" />{/if}
   </button>
 {/snippet}
 
 <style>
   .line {
-    --w: clamp(74px, 21vw, 112px);
+    /* Les planches rangées rapetissent quand la frise se remplit : toutes les places restent visibles
+       sur un ordinateur. */
+    --w: min(clamp(66px, 21vw, 112px), max(66px, (min(100vw, 1100px) - 2 * var(--gutter) - 76px * (var(--n) + 1)) / var(--n)));
     display: flex;
     flex-direction: column;
     justify-content: center;
@@ -206,6 +216,23 @@
   .dragging {
     cursor: grabbing;
     transition: transform 70ms linear;
+  }
+  .big {
+    z-index: 30;
+    cursor: zoom-out;
+    box-shadow: 0 0 0 200vmax color-mix(in srgb, var(--paper) 88%, transparent);
+  }
+  .loupe {
+    position: absolute;
+    right: 6px;
+    bottom: 6px;
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    border: var(--line) solid var(--ink);
+    border-radius: 50%;
+    background: var(--surface);
   }
   .ask {
     font-size: 26px;

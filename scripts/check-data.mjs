@@ -42,10 +42,10 @@ for (const lang of langs) {
 }
 
 // Éditions : une par jour depuis la première, sans trou, complètes et justes.
-const editions = readdirSync(join(data, "edition")).sort();
+const editions = readdirSync(join(data, "days")).sort();
 let expected = FIRST_EDITION;
 for (const file of editions) {
-  const edition = read(`edition/${file}`);
+  const edition = read(`days/${file}`);
   const wrong = (text) => problems.push(`Édition ${file} : ${text}`);
   if (file !== `${expected}.json` || edition.day !== expected) wrong(`attendue le ${expected}`);
   const next = new Date(`${expected}T12:00:00Z`);

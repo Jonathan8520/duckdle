@@ -299,7 +299,7 @@ test("une partie sans fin commencée ne se quitte pas sans le demander", async (
 });
 
 test("sans édition, l'accueil le dit au lieu de rester vide", async ({ page, errors }) => {
-  await page.route(/\/data\/edition\//, (route) => route.fulfill({ status: 404, body: "" }));
+  await page.route(/\/data\/days\//, (route) => route.fulfill({ status: 404, body: "" }));
   await open(page);
   await panel(page, "odd").click();
   await expect(page.getByText("Il n'y a pas d'édition ce jour-là.")).toBeVisible();
@@ -369,4 +369,40 @@ test("une planche introuvable se passe, sans coûter de point", async ({ page, e
   await expect(page.locator(".score")).toContainText("4 sur 4");
   await expect(page.locator(".score")).toContainText("Sans faute !");
   forgive(errors);
+});
+
+test("une planche introuvable bloque les réponses et le dit", async ({ page, errors }) => {
+  await page.route(/^https:\/\/(inducks|duckdatabase)\.org\/|weserv|wsrv/, (route) => route.abort());
+  await open(page, "#/titre");
+  await expect(page.getByText("Cette planche ne se charge pas.")).toBeVisible({ timeout: 40_000 });
+  await expect(page.locator(".option").first()).toBeDisabled();
+  await expect(page.getByRole("button", { name: "Passer" })).toBeVisible();
+  forgive(errors);
+});
+
+test("Avant, après : un toucher agrandit la planche à dater, un autre la repose", async ({ page }) => {
+  await open(page, "#/frise");
+  const card = page.locator(".card");
+  await expect(page.locator(".slot").first()).toBeEnabled();
+  const before = await card.evaluate((node: HTMLElement) => node.offsetWidth);
+  await card.click();
+  await expect.poll(async () => (await card.boundingBox())!.width).toBeGreaterThan(before * 1.2);
+  await card.click();
+  await expect.poll(async () => Math.round((await card.boundingBox())!.width)).toBe(before);
+});
+
+test("d'un jeu au suivant, un seul retour ramène à l'accueil", async ({ page }) => {
+  await open(page);
+  await panel(page, "odd").click();
+  await play(page, "odd");
+  await page.locator(".acts .btn").first().click();
+  await expect(page).toHaveURL(/#\/frise$/);
+  await page.goBack();
+  await expect(page.locator(".board")).toBeVisible();
+});
+
+test("Avant, après : une planche passée n'entre pas dans la frise en revenant", async ({ page }) => {
+  await saved(page, { minis: { [TODAY]: { line: { marks: ["skip", "ok"], picks: [null, 0] } } } });
+  await open(page, "#/frise");
+  await expect(page.locator(".strip .done")).toHaveCount(2);
 });

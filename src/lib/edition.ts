@@ -24,17 +24,14 @@ const cache = new Map<string, Promise<Edition | null>>();
 // null : pas d'édition ce jour-là (calendrier pas encore prolongé).
 export function loadEdition(day: string): Promise<Edition | null> {
   if (!cache.has(day)) {
-    const read = async (mode?: RequestCache): Promise<Edition | null> => {
-      const response = await fetch(`data/edition/${day}.json`, mode && { cache: mode });
+    // data/days/, et non data/edition/ : une appli restée ouverte sur l'ancienne version y chercherait
+    // une édition qu'elle ne sait pas lire, et n'afficherait plus rien.
+    const promise = (async (): Promise<Edition | null> => {
+      const response = await fetch(`data/days/${day}.json`);
       if (response.status === 404) return null;
       if (!response.ok) throw new Error(`édition ${day} : HTTP ${response.status}`);
       return response.json();
-    };
-    const promise = read().then(async (edition) => {
-      // Une édition d'avant le format actuel, restée dans le cache du navigateur.
-      const fresh = edition && edition.v !== 2 ? await read("reload") : edition;
-      return fresh?.v === 2 ? fresh : null;
-    });
+    })();
     cache.set(day, promise);
     promise.catch(() => cache.delete(day));
   }

@@ -172,6 +172,19 @@ function allSent(): boolean {
   return account.owner === session.user?.id && !account.linking && !account.pending.length && !account.dirty;
 }
 
+// Oublie la session sur cet appareil. Hors ligne avec une session expirée, Supabase rend une erreur
+// et la garde : le compte se serait reconnecté tout seul au retour du réseau.
+async function forget(): Promise<void> {
+  const sb = await client();
+  const failed = await sb.auth.signOut({ scope: "local" }).then((result) => result?.error, (error: unknown) => error);
+  if (!failed) return;
+  try {
+    localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* stockage interdit : rien n'y était */
+  }
+}
+
 // Déconnexion : la progression reste dans le compte et quitte cet appareil. Si elle n'y est pas
 // encore tout entière et que l'envoi échoue, rien ne bouge et la réponse est fausse : effacer
 // l'appareil perdrait ces parties pour de bon.
@@ -179,8 +192,7 @@ export async function signOut(): Promise<boolean> {
   // Deux essais : un envoi déjà en route peut être parti avant la dernière partie.
   for (let i = 0; i < 2 && !allSent(); i += 1) await sync();
   if (!allSent()) return false;
-  const sb = await client();
-  await sb.auth.signOut({ scope: "local" });
+  await forget();
   setAccount(null);
   replaceState(blank());
   session.user = null;
@@ -190,8 +202,7 @@ export async function signOut(): Promise<boolean> {
 
 export async function deleteAccount(): Promise<void> {
   await rpc("delete_account");
-  const sb = await client();
-  await sb.auth.signOut({ scope: "local" });
+  await forget();
   // La progression de cet appareil reste, comme celle d'un joueur sans compte.
   setAccount(null);
   session.user = null;

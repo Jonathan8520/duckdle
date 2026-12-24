@@ -5,7 +5,7 @@
 //   artist  Qui a dessiné ? : une planche, quatre grands noms.
 //
 // Ce fichier ne touche ni au DOM ni au réseau : l'appli s'en sert pour les parties sans fin, et
-// scripts/build-games.mjs pour écrire à l'avance les éditions du jour (public/data/edition), qui
+// scripts/build-games.mjs pour écrire à l'avance les éditions du jour (public/data/days), qui
 // ne changent plus ensuite, et les réserves des parties sans fin (public/data/endless).
 
 import { pick, shuffle, weightedSample, type Rng } from "./rng.ts";
@@ -201,18 +201,19 @@ const words = (text: string): string[] =>
     .split(/[^\p{L}\p{N}]+/u)
     .filter((w) => w.length > 3);
 
-// Un titre qui dit quelque chose : ni un simple nom de héros, ni un numéro, ni un pavé.
+// Un titre qui dit quelque chose : ni un simple nom de héros, ni un numéro, ni un pavé, ni la fin
+// d'une phrase dont l'image tient le début (« als melkman »).
 export function goodTitle(text: string): boolean {
-  return text.length >= 8 && text.length <= 52 && words(text).length >= 1 && /\s/.test(text.trim()) && !/^\W*\d+\W*$/.test(text) && !/[[\]]/.test(text);
+  return !/^\P{L}*\p{Ll}/u.test(text) && text.length >= 8 && text.length <= 52 && words(text).length >= 1 && /\s/.test(text.trim()) && !/^\W*\d+\W*$/.test(text) && !/[[\]]/.test(text);
 }
 
 // Un titre qui nomme le héros donnerait la réponse d'un coup d'œil (« Dingo cosmonaute ») : on
 // écarte les noms des héros, dans toutes les langues du jeu.
 const HEROES =
-  /\b(?:donald|donalda|duck|ducks|ducktales|ankka|anka|and|ente|eend|picsou|scrooge|mcduck|paperon\p{L}*|dagobert\p{L}*|joakim|skrue|roope|patinhas|gilito|mcpato|mickey|mick|mouse|topolin\p{L}*|mikki|mikke|musse|micky|raton|mouse|minnie|minni|mimmi|dingo|goofy|goof|pippo|fedtmule|langbein|hessu|langben|pateta|pluto|daisy|paperin\p{L}*|margarida|iines|kajsa|katrien|riri|fifi|loulou|huey|dewey|louie|qui quo|rip rap|rup|ole dole|knatt\p{L}*|kwik|kwek|tupu|hupu|lupu|huguinho|zezinho|gontran|gladstone|gastone|gustav|anton|hannu|lukas|guus|gastao|trouvetou|geo|gyro|archimede|dusentrieb|gearlos|petter|peloton|jocke|wortel|pardal|fantomi\p{L}*|phantomias|superpato|fantonald|stalanden|taikaviitta|popop|fethry|paperoga|dussel|peninha|rapetou|beagle|bassott\p{L}*|panzerknacker|bjorn|gjengen|karhukopla|metralhas?|zware|tick|amelia|magica|gundel|patalojika|hexia|milla|hibulaire|gambadilegno|pete|karlo|sorteper|mustakaapu|boris|clarabelle|clarabella|paperica|tip (?:(?:e|&) )?tap|horace|orazio|nonna|grandma|bedstemor|farmor|mummo|castors|woodchucks?|gripsou|glomgold|cuordipietra|flairsou|rockerduck|beta|iota|fantome noir|macchia nera|blot|super dingo|genius|dagmar|pierrot|indiana)\b/iu;
+  /\b(?:donald|donalda|duck|ducks|ducktales|ankka|anka|and|ente|eend|picsou|scrooge|mcduck|paperon\p{L}*|dagobert\p{L}*|joakim|skrue|roope|patinhas|gilito|mcpato|mickey|mick|mouse|topolin\p{L}*|mikki|mikke|musse|micky|raton|mouse|minnie|minni|mimmi|dingo|goofy|goof|pippo|fedtmule|langbein|hessu|langben|pateta|pluto|daisy|paperin\p{L}*|margarida|iines|kajsa|katrien|riri|fifi|loulou|huey|dewey|louie|qui quo|rip rap|rup|ole dole|knatt\p{L}*|kwik|kwek|tupu|hupu|lupu|huguinho|zezinho|gontran|gladstone|gastone|gustav|anton|hannu|lukas|guus|gastao|trouvetou|geo|gyro|archimede|dusentrieb|gearlos|petter|peloton|jocke|wortel|pardal|fantomi\p{L}*|phantomias|superpato|fantonald|stalanden|taikaviitta|popop|fethry|paperoga|dussel|peninha|rapetou|beagle|bassott\p{L}*|panzerknacker|bjorn|gjengen|karhukopla|metralhas?|zware|tick|amelia|magica|gundel|patalojika|hexia|milla|hibulaire|gambadilegno|pete|karlo|sorteper|mustakaapu|boris|clarabelle|clarabella|paperica|tip (?:(?:e|&) )?tap|horace|orazio|nonna|grandma|bedstemor|farmor|mummo|castors|woodchucks?|gripsou|glomgold|cuordipietra|flairsou|rockerduck|beta|iota|fantome noir|macchia nera|blot|super dingo|genius|dagmar|pierrot|indiana|kalle|farbror joakim|aku|akun|akulla|akulle|roopen|mikin|hessun|iineksen|hannun|ankan|ankat|ankkojen|pelle peloton)s?\b/iu;
 
 export function namesHero(text: string): boolean {
-  return HEROES.test(text.normalize("NFD").replace(/\p{M}+/gu, "").replace(/[-’']/g, " "));
+  return HEROES.test(text.normalize("NFD").replace(/\p{M}+/gu, "").replace(/[^\p{L}\p{N}]+/gu, " "));
 }
 
 // Une planche dans la langue du joueur, et le titre imprimé dans ce numéro-là.

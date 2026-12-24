@@ -2,10 +2,10 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as store from "../../src/lib/store";
 
-const server = vi.hoisted(() => ({ up: true, saved: null as any, stamp: 0, signedOut: 0 }));
+const server = vi.hoisted(() => ({ up: true, saved: null as any, stamp: 0, signedOut: 0, fails: false }));
 vi.mock("@supabase/supabase-js", () => ({
   createClient: () => ({
-    auth: { onAuthStateChange: () => {}, signOut: async () => void (server.signedOut += 1) },
+    auth: { onAuthStateChange: () => {}, signOut: async () => ((server.signedOut += 1), { error: server.fails ? new Error("jeton") : null }) },
     rpc: async (name: string, args: any) => {
       if (!server.up) return { data: null, error: new Error("pas de réseau") };
       if (name === "load_progress") return { data: server.saved, error: null };
@@ -14,13 +14,13 @@ vi.mock("@supabase/supabase-js", () => ({
     },
   }),
 }));
-const { session, signOut } = await import("../../src/lib/online.svelte");
+const { session, signOut, sync } = await import("../../src/lib/online.svelte");
 
 const DAY = "2026-12-24";
 beforeEach(() => {
   localStorage.clear();
   store.replaceState(null);
-  Object.assign(server, { up: true, saved: null, signedOut: 0 });
+  Object.assign(server, { up: true, saved: null, signedOut: 0, fails: false });
   session.user = { id: "u1", user_metadata: {} } as any;
 });
 
@@ -50,5 +50,31 @@ describe("déconnexion", () => {
     expect(store.getState()).toEqual(store.blank());
     expect(store.getAccount().owner).toBeNull();
     expect(session.user).toBeNull();
+  });
+  it("oublie la session même si Supabase n'y arrive pas (jeton expiré, hors ligne)", async () => {
+    localStorage.setItem("duckdle:auth", "session");
+    server.fails = true;
+    expect(await signOut()).toBe(true);
+    expect(localStorage.getItem("duckdle:auth")).toBeNull();
+  });
+});
+
+describe("sans stockage", () => {
+  it("n'ajoute pas toute la progression au compte à chaque envoi", async () => {
+    const refuse = vi.spyOn(Storage.prototype, "setItem").mockImplementation(() => {
+      throw new Error("plein");
+    });
+    try {
+      for (let i = 0; i < 5; i += 1) store.recordAnswer("CB", true);
+      await sync();
+      for (let i = 0; i < 3; i += 1) {
+        store.recordAnswer("CB", true);
+        await sync();
+      }
+      expect(server.saved.state.artists.CB).toEqual({ seen: 8, right: 8 });
+    } finally {
+      refuse.mockRestore();
+      store.setAccount(null);
+    }
   });
 });

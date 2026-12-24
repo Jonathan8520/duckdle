@@ -134,6 +134,12 @@
   .wrong-one .dim {
     display: none;
   }
+  /* Sur téléphone, elles passent avant la première, qu'on vient d'étudier. */
+  @media (max-width: 639px) {
+    .wrong-one .frame {
+      min-height: 110px;
+    }
+  }
   /* Petit téléphone : le cadre cède la place, les quatre réponses restent entières et touchables. */
   @media (max-height: 640px) and (max-width: 639px) {
     .choices,

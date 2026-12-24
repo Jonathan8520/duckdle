@@ -11,7 +11,7 @@ const SHELL = "__SHELL__";
 // première, l'appli l'a demandée avant que le service worker la serve.
 const now = new Date();
 const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
-const BASE_DATA = ["data/artists.json", `data/edition/${today}.json`];
+const BASE_DATA = ["data/artists.json", `data/days/${today}.json`];
 
 self.addEventListener("install", (event) => {
   // cache: "reload" : la nouvelle version vient du serveur, pas du cache HTTP du navigateur.
@@ -28,7 +28,7 @@ self.addEventListener("install", (event) => {
 // Le cache est partagé par tous les sites de jonathan8520.github.io : on ne retire que ceux
 // de Duckdle (et de son ancien nom), plus les données des anciennes versions du jeu.
 const OURS = /^(duckdle|coup-de-patte)/;
-const OLD_DATA = /\/i18n\/|\/data\/(?:mode-[^/]*|daily|archive)\.json$/;
+const OLD_DATA = /\/i18n\/|\/data\/(?:mode-[^/]*|daily|archive)\.json$|\/data\/edition\//;
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(

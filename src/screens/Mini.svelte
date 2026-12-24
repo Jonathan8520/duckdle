@@ -22,7 +22,7 @@
   import { gameResult, hasEdition, inkOf, loadEdition, tally } from "../lib/edition";
   import { getState, recordAnswer, saveArcade, saveMini, type Mark } from "../lib/store";
   import { countPlay } from "../lib/online.svelte";
-  import { dayKey, isDayKey } from "../lib/dates";
+  import { playDay, isDayKey } from "../lib/dates";
   import { imageSources } from "../lib/images";
   import { answerOf, pagesOf, type Round } from "../lib/rounds";
   import { captions, pageSlide, type Caption } from "../lib/slides";
@@ -33,7 +33,7 @@
   let { route }: { route: Route } = $props();
   const id = untrack(() => route.name) as GameId;
   const endless = untrack(() => route.arg) === "sans-fin";
-  const today = dayKey();
+  const today = playDay();
   const day = untrack(() => (isDayKey(route.arg) ? route.arg : today));
   const late = day !== today;
   const total = ROUNDS[id];
@@ -46,6 +46,8 @@
   // Réponse donnée à chaque manche. null : planche passée.
   let picks = $state.raw<(number | null)[]>([]);
   let chosen = $state<number | null>(null);
+  // Une partie rejouée, après « Rejouer ».
+  let again = $state(false);
   // Les planches de la manche sont là (ou déclarées introuvables) : on peut répondre. Avant, un
   // toucher sur un cadre encore vide compterait comme une réponse.
   let ready = $state(false);
@@ -111,7 +113,8 @@
         marks = known?.marks ?? [];
         picks = known?.picks ?? [];
         opened = marks.length;
-        if (id === "line") placed = edition.line.slice(0, 1 + marks.length);
+        // Une planche passée (introuvable) n'est jamais entrée dans la frise.
+        if (id === "line") placed = edition.line.slice(0, 1 + marks.length).filter((_, i) => i === 0 || marks[i - 1] !== "skip");
       }
       status = over ? "done" : "playing";
     } catch (error) {
@@ -143,8 +146,9 @@
   });
 
   function answer(choice: number, correct: boolean): void {
-    if (chosen !== null || !round || !ready) return;
-    if (round.kind === "artist") recordAnswer(round.data.options[round.data.answer], correct);
+    if (chosen !== null || !round || !ready || broken) return;
+    // Une édition rejouée ne compte pas : on connaît déjà les réponses.
+    if (round.kind === "artist" && (endless || !again)) recordAnswer(round.data.options[round.data.answer], correct);
     // Les deux ensemble : la manche affichée se compte sur les réponses et sur le choix en cours.
     push(correct ? "ok" : "ko", choice);
     chosen = choice;
@@ -188,7 +192,6 @@
     tick().then(() => (stage ?? document.querySelector<HTMLElement>(".end h1"))?.focus({ preventScroll: true }));
   }
   // Rejouer : une partie sans fin, ou une édition passée (celle du jour ne se joue qu'une fois).
-  let again = false;
   function replay(): void {
     again = true;
     marks = [];
@@ -204,21 +207,22 @@
     openGallery(rows.map((row) => pageSlide(caption(row, title))), index);
   }
 
-  // Une partie sans fin ne se reprend pas : on demande avant de la quitter (bouton retour compris).
-  // Le jeu du jour, lui, garde chaque réponse et se reprend où il en était.
+  // Une partie sans fin et une édition rejouée ne se reprennent pas : on demande avant de les quitter
+  // (bouton retour compris). Le jeu du jour, lui, garde chaque réponse et se reprend où il en était.
+  const unsaved = $derived(status === "playing" && (endless ? score > 0 : again && marks.length > 0));
   $effect(() => {
-    if (!endless || status !== "playing" || !score) return;
+    if (!unsaved) return;
     setGuard(confirmQuit);
     return () => setGuard(null);
   });
   async function confirmQuit(): Promise<boolean> {
     if (confirmState.open) return false;
-    const ok = await askConfirm({ title: t("game.quit_title"), text: t("mini.quit_text"), confirm: t("game.quit_confirm"), cancel: t("game.quit_cancel"), danger: true });
+    const ok = await askConfirm({ title: t("game.quit_title"), text: t(endless ? "mini.quit_text" : "mini.quit_replay"), confirm: t("game.quit_confirm"), cancel: t("game.quit_cancel"), danger: true });
     if (ok) setGuard(null);
     return ok;
   }
   async function quit(): Promise<void> {
-    if (!endless || !score || (await confirmQuit())) goBack("#/");
+    if (!unsaved || (await confirmQuit())) goBack("#/");
   }
 
   function onKey(event: KeyboardEvent): void {
@@ -244,7 +248,7 @@
   const correct = $derived(marks[marks.length - 1] === "ok");
   let stage = $state<HTMLElement>();
   const position = $derived(t("game.round", { i: Math.min(at + 1, total), total }));
-  const common = $derived({ caption, chosen, ready, onready: () => (ready = true), onanswer: answer, onfail: () => (broken = true) });
+  const common = $derived({ caption, chosen, ready: ready && !broken, onready: () => (ready = true), onanswer: answer, onfail: () => (broken = true) });
 </script>
 
 <svelte:window onkeydown={onKey} ononline={retry} />
@@ -294,6 +298,7 @@
         <Button variant="primary" size="lg" block iconAfter={ArrowRight} onclick={next}>{over ? t("game.see_score") : t("mini.next")}</Button>
         <span class="visually-hidden">{correct ? t("game.right") : t("game.wrong")}</span>
       {:else if broken}
+        <p class="broken">{t("game.broken")}</p>
         <div class="again">
           <Button variant="ink" size="lg" block icon={RotateCcw} onclick={retry}>{t("game.retry")}</Button>
           <Button variant="outline" size="lg" block onclick={skip}>{t("game.skip")}</Button>
@@ -330,6 +335,11 @@
   }
   footer > :global(.btn) {
     max-width: 460px;
+  }
+  .broken {
+    margin-bottom: 8px;
+    font-weight: 700;
+    text-align: center;
   }
   .again {
     display: grid;
@@ -419,7 +429,12 @@
       font-size: 18px;
     }
   }
-  /* Petit téléphone : la place va aux planches dès la première réponse. */
+  /* Téléphone : la règle, lue, laisse sa place à l'explication dès la première réponse. */
+  @media (max-width: 899px) {
+    .rule.after {
+      display: none;
+    }
+  }
   @media (max-height: 600px) {
     .mini {
       gap: 8px;

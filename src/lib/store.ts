@@ -8,6 +8,7 @@
 // n'est effacé. Il n'en sert plus que les jours joués, pour la série, et les dessinateurs reconnus.
 
 import { ROUNDS, type GameId } from "./minis";
+import { FIRST_EDITION } from "./first";
 
 export const KEY = "coup-de-patte:v1";
 // Lien avec un compte : propriétaire, version en ligne lue en dernier, réponses pas encore envoyées.
@@ -24,7 +25,7 @@ export interface DayResult { score: number; mode: string; marks: Mark[]; picks?:
 // Un jeu de l'édition d'un jour.
 export interface MiniResult {
   marks: Mark[];
-  // Commencé un autre jour que le sien : il ne compte pas pour la série.
+  // Fini un autre jour que le sien : il ne compte pas pour la série.
   late?: boolean;
   // Réponse donnée à chaque manche (rang de la planche, du titre, du nom, ou place dans la
   // frise). Absent des parties d'avant : on ne sait alors dire que juste ou faux.
@@ -85,11 +86,13 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
-function write(key: string, value: unknown): void {
+// Rend faux si rien n'a pu être écrit (navigation privée, stockage plein) : la partie reste jouable.
+function write(key: string, value: unknown): boolean {
   try {
     localStorage.setItem(key, JSON.stringify(value));
+    return true;
   } catch {
-    /* navigation privée ou stockage plein : la partie reste jouable */
+    return false;
   }
 }
 
@@ -148,18 +151,21 @@ function touched(entry?: Pending): void {
 }
 
 const found = (result: MiniResult): number => result.marks.filter((m) => m === "ok" || m === "fast").length;
-// Le résultat à garder entre deux : le plus avancé, puis celui qui a le plus de bonnes réponses.
-const better = (a: MiniResult, b: MiniResult): boolean => a.marks.length > b.marks.length || (a.marks.length === b.marks.length && found(a) > found(b));
+// Le résultat à garder entre deux : le plus avancé, puis celui qui a le plus de bonnes réponses, puis
+// celui qui a gardé les réponses données (un appareil resté sur l'ancienne version les perd).
+const better = (a: MiniResult, b: MiniResult): boolean =>
+  a.marks.length > b.marks.length || (a.marks.length === b.marks.length && (found(a) > found(b) || (found(a) === found(b) && !!a.picks && !b.picks)));
+
+const finished = (id: GameId, r: MiniResult | undefined): boolean => !!r && r.marks.length >= ROUNDS[id];
 
 // Un jeu avance d'une manche : enregistré aussitôt, pour le reprendre là où il en était. Une édition
-// passée se rejoue : le meilleur résultat reste.
+// passée se rejoue : le meilleur résultat reste. Un jeu fini le jour même le reste, rejoué ou non.
 export function saveMini(day: string, id: GameId, result: MiniResult): void {
   const s = load();
   const known = s.minis[day]?.[id];
   if (known && !better(result, known)) return;
   const { late, ...rest } = structuredClone(result);
-  // Commencé le jour même, fini ou rejoué plus tard : le jour reste joué.
-  s.minis[day] = { ...s.minis[day], [id]: { ...rest, ...((known ? known.late : late) ? { late: true } : {}) } };
+  s.minis[day] = { ...s.minis[day], [id]: { ...rest, ...((finished(id, known) ? known!.late : late) ? { late: true } : {}) } };
   touched();
 }
 
@@ -221,11 +227,13 @@ export function applyPending(s: State, entry: Pending): State {
 
 // ------------------------------------------------------------------ série
 
-// Un jour compte pour la série dès qu'un des jeux de son édition a été fini ce jour-là.
+// Un jour compte pour la série dès qu'un des jeux de son édition a été fini ce jour-là. Avant les
+// éditions, il suffisait d'en commencer un : les séries d'alors restent ce qu'elles étaient.
 export function playedOn(s: State, day: string): boolean {
-  const old = s.daily[day];
-  if (old && !old.partial) return true;
-  return Object.entries(s.minis[day] ?? {}).some(([id, r]) => r && !r.late && r.marks.length >= ROUNDS[id as GameId]);
+  const minis = Object.entries(s.minis[day] ?? {}) as [GameId, MiniResult][];
+  if (day < FIRST_EDITION) return Boolean(s.daily[day]) || minis.some(([, r]) => !r.late && r.marks.length > 0);
+  // Un défi fini sur l'ancienne version, encore ouverte quelque part, compte aussi.
+  return Boolean(s.daily[day] && !s.daily[day].partial) || minis.some(([id, r]) => !r.late && finished(id, r));
 }
 
 export function dailyStreak(todayKey: string, previousKey: (key: string) => string): number {
@@ -284,8 +292,8 @@ export function mergeMaps(target: State, source: State): State {
     for (const [id, result] of Object.entries(games) as [GameId, MiniResult][]) {
       const known = target.minis[day]?.[id];
       const { late: _, ...best } = known && !better(result, known) ? known : result;
-      // Un jeu commencé le jour même sur un des deux appareils le reste.
-      const late = [known, result].every((r) => !r || r.late || !r.marks.length);
+      // Un jeu fini le jour même sur un des deux appareils le reste.
+      const late = finished(id, best) ? ![known, result].some((r) => finished(id, r) && !r!.late) : (known && best.marks === known.marks ? known : result).late;
       target.minis[day] = { ...target.minis[day], [id]: { ...best, ...(late ? { late: true } : {}) } };
     }
   }
@@ -302,13 +310,18 @@ export function replaceState(next: unknown): void {
   changed();
 }
 
+// Le lien avec le compte quand il n'a pas pu être écrit : sans lui, chaque envoi se croirait le
+// premier et rajouterait toute la progression au compte.
+let link: Partial<Account> | null = null;
+
 export function getAccount(): Account {
-  const a = read<Partial<Account> | null>(ACCOUNT_KEY, null);
+  const a = link ?? read<Partial<Account> | null>(ACCOUNT_KEY, null);
   // dirty : changements locaux qui se réunissent sans se compter (jeux du jour, records).
   return { owner: a?.owner || null, base: a?.base || null, pending: Array.isArray(a?.pending) ? a.pending : [], linking: !!a?.linking, dirty: a?.dirty || 0 };
 }
 
 export function setAccount(account: Partial<Account> | null): void {
+  link = null;
   if (!account?.owner) {
     try {
       localStorage.removeItem(ACCOUNT_KEY);
@@ -317,5 +330,5 @@ export function setAccount(account: Partial<Account> | null): void {
     }
     return;
   }
-  write(ACCOUNT_KEY, account);
+  if (!write(ACCOUNT_KEY, account)) link = structuredClone(account);
 }

@@ -14,7 +14,7 @@
   import type { Caption } from "../lib/slides";
   import { inkOf, nextGame, tally } from "../lib/edition";
   import { shareEdition, shareEndless } from "../lib/share";
-  import { href } from "../lib/router.svelte";
+  import { go, href } from "../lib/router.svelte";
   import { progress, streak } from "../lib/progress.svelte";
   import { accountsOpen, session } from "../lib/online.svelte";
   import { t, formatNumber } from "../lib/i18n.svelte";
@@ -47,6 +47,14 @@
   const result = $derived(tally(marks));
   const verdict = $derived(!result.total ? "" : result.n === result.total ? "perfect" : result.n >= result.total - 1 ? "great" : result.n >= result.total / 2 ? "good" : "hard");
 
+  // Le jeu suivant prend la place de celui-ci dans l'historique : un seul retour ramène à l'accueil,
+  // et non à travers les quatre écrans de fin.
+  function follow(event: MouseEvent): void {
+    if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey || !next) return;
+    event.preventDefault();
+    go(href(next, current ? "" : day), { replace: true });
+  }
+
   // Trois jours de suite sans compte : le moment de dire que la série ne tient qu'à cet appareil.
   let open = $state(false);
   const atRisk = $derived(fresh && !endless && !late && !session.user && streak() >= 3);
@@ -68,20 +76,20 @@
     {/if}
   </section>
 
-  {#if !endless}<div class="strip"><PrintStrip {day} {ink} {fresh} /></div>{/if}
+  {#if !endless && fresh}<div class="strip"><PrintStrip {day} {ink} {fresh} /></div>{/if}
 
   <div class="acts">
     {#if endless}
       <Button variant="primary" size="lg" block icon={RotateCcw} onclick={onreplay}>{t("end.replay")}</Button>
     {:else if next}
-      <Button variant="primary" size="lg" block iconAfter={ArrowRight} href={href(next, current ? "" : day)}>{t(`mini.${next}.name`)}</Button>
+      <Button variant="primary" size="lg" block iconAfter={ArrowRight} href={href(next, current ? "" : day)} onclick={follow}>{t(`mini.${next}.name`)}</Button>
     {:else}
       <Button variant="primary" size="lg" block icon={Share2} onclick={() => shareEdition(day)}>{t("edition.share")}</Button>
     {/if}
     {#if atRisk && open}<p class="risk">{t("streak.at_risk")} <a href="#/moi">{t("streak.save")}</a></p>{/if}
     <p class="links">
       {#if endless}
-        <button type="button" onclick={() => shareEndless(id, result.n)}>{t("end.share")}</button>
+        {#if result.n}<button type="button" onclick={() => shareEndless(id, result.n)}>{t("end.share")}</button>{/if}
       {:else}
         {#if late}<button type="button" onclick={onreplay}>{t("end.replay")}</button>{/if}
         <a href={href(id, "sans-fin")}>{t("endless.play")}</a>

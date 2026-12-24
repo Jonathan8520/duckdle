@@ -1,10 +1,18 @@
 // Jours au format AAAA-MM-JJ, dans le fuseau du joueur.
+import { FIRST_EDITION } from "./first";
 
 export function dayKey(date = new Date()): string {
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
   const d = String(date.getDate()).padStart(2, "0");
   return `${y}-${m}-${d}`;
+}
+
+// L'édition à jouer aujourd'hui. Le jour de la première, l'Amérique est encore la veille : elle joue
+// déjà celle-là.
+export function playDay(now = new Date()): string {
+  const today = dayKey(now);
+  return today < FIRST_EDITION ? FIRST_EDITION : today;
 }
 
 export function parseDay(key: string): Date {

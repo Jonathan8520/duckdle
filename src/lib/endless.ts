@@ -34,10 +34,17 @@ export async function endlessDraw(id: GameId, lang: string): Promise<{ draw: Dra
   }
   if (id === "line") {
     const pool = decades(await loadLine());
+    const used = seenIn("line");
+    const first = lineGame(pool, rnd, 1, used)[0] ?? (used.clear(), lineGame(pool, rnd, 1)[0]);
+    if (first) used.add(first[0]);
     return {
-      first: lineGame(pool, rnd, 1)[0],
+      first,
       draw: (_, placed) => {
-        const card = lineCard(pool, placed, rnd, Math.max(1, 14 - 2 * placed.length));
+        // Jamais moins de quatre ans tant qu'il en reste : un scan peut dater de trois ans avant ou
+        // après l'histoire, et bien regarder le papier ferait perdre.
+        const gap = Math.max(4, 14 - 2 * placed.length);
+        const card = lineCard(pool, placed, rnd, gap, used) ?? lineCard(pool, placed, rnd, gap);
+        if (card) used.add(card[0]);
         return card && { kind: "line", card };
       },
     };

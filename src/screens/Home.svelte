@@ -5,20 +5,12 @@
   import LanguageSheet from "../shell/LanguageSheet.svelte";
   import Rich from "../ui/Rich.svelte";
   import { editionNumber, hasEdition } from "../lib/edition";
-  import { getState } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { ibbHome } from "../lib/links";
   import { secondsUntilMidnight } from "../lib/dates";
   import { t, formatDate, capitalize, langName } from "../lib/i18n.svelte";
 
   const today = $derived(progress.today);
-  // Tant qu'on n'a jamais joué, l'accueil dit ce qu'est Duckdle.
-  const newcomer = $derived.by(() => {
-    progress.version;
-    const { minis, arcade } = getState();
-    return !Object.keys(minis).length && !Object.keys(arcade).length;
-  });
-
   // Compte à rebours jusqu'à la prochaine édition. Minutes arrondies au-dessus : « 0 h 00 » ne
   // s'affiche jamais, la dernière heure se dit en minutes.
   let left = $state(secondsUntilMidnight());
@@ -43,7 +35,6 @@
       <span class="next"><Rich key="home.next_in">{#snippet time()}<span class="time">{countdown}</span>{/snippet}</Rich></span>
     </p>
   </header>
-  {#if newcomer}<p class="intro">{t("home.lede")}</p>{/if}
 
   <EditionBoard day={today} today />
 
@@ -97,12 +88,6 @@
   }
   .time {
     white-space: nowrap;
-  }
-  .intro {
-    max-width: 60ch;
-    margin: -2px 0 16px;
-    font-size: 18px;
-    line-height: 1.4;
   }
   .block {
     margin-top: 40px;

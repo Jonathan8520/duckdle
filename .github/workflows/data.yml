@@ -70,7 +70,10 @@ jobs:
       # Avant d'enregistrer quoi que ce soit : des données cassées sur main bloqueraient
       # ensuite tous les déploiements, corrections du site comprises.
       - name: Vérifier les données
-        run: node scripts/check-data.mjs
+        run: |
+          node scripts/check-data.mjs
+          npm ci --no-audit --no-fund
+          npm test
 
       - name: Garder les données de l'essai à blanc
         # inputs.publish n'existe qu'au lancement manuel : ailleurs, on publie toujours.
