@@ -40,7 +40,9 @@ do $$
 begin
   assert (select n from public.plays where game = 'artist' and kind = 'today' and lang = 'it' and score = 5) = 2, 'anciens défis du jour reportés';
   assert (select sum(n) from public.plays where game = 'artist' and lang in ('it', 'fr')) = 3, 'parties de test écartées';
-  assert to_regclass('public.games') is null and to_regclass('public.answers') is null, 'anciennes tables retirées';
+  assert to_regclass('public.games') is null and to_regclass('public.answers') is null, 'anciennes tables hors du site';
+  assert (select count(*) from duckdle_archive.games) > 0 and (select count(*) from duckdle_archive.answers) > 0, 'anciennes parties gardées de côté';
+  assert not has_schema_privilege('anon', 'duckdle_archive', 'usage') and not has_schema_privilege('authenticated', 'duckdle_archive', 'usage'), 'anciennes parties hors de portée';
   assert not exists (select 1 from information_schema.schemata where schema_name = 'duckdle_private'), 'empreintes effacées';
   assert (select state ->> 'x' from public.progress where user_id = '00000000-0000-0000-0000-000000000001') = '1', 'progression gardée';
   assert (select count(*) from auth.users where id = '00000000-0000-0000-0000-000000000001') = 1, 'compte gardé';

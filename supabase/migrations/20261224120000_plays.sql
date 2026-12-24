@@ -66,10 +66,13 @@ drop function public.daily_stats(date, integer);
 drop function public.panel_stats(text[]);
 drop function public.artist_stats();
 
--- EFFACE DES DONNÉES : les parties enregistrées une à une, avec leurs réponses et l'identifiant des
--- joueurs connectés (leur nombre et leurs résultats viennent d'être reportés dans public.plays).
-drop table public.answers;
-drop table public.games;
+-- Les anciennes parties ne sont pas effacées : elles quittent le site pour un schéma que son API
+-- n'expose pas. Pour les supprimer pour de bon : drop schema duckdle_archive cascade;
+create schema duckdle_archive;
+revoke all on schema duckdle_archive from public;
+alter table public.answers set schema duckdle_archive;
+alter table public.games set schema duckdle_archive;
 
--- EFFACE DES DONNÉES : les empreintes d'adresses IP, et le sel qui servait à les calculer.
+-- Les empreintes d'adresses IP devaient disparaître au bout de dix minutes ; elles attendaient en
+-- fait la partie suivante. Elles s'en vont, avec le sel qui servait à les calculer.
 drop schema duckdle_private cascade;
