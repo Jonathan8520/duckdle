@@ -376,6 +376,7 @@
     "other": "{n} Leben"
   },
   "mini.missing": "Für diesen Tag gibt es keine Ausgabe.",
+  "mini.quit_text": "Dein Spiel endet hier. Dein Rekord bleibt erhalten.",
   "mini.verdict.perfect": "Fehlerfrei!",
   "mini.verdict.great": "Fast perfekt.",
   "mini.verdict.good": "Gar nicht schlecht.",

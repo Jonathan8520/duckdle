@@ -7,6 +7,8 @@
   import ImageOff from "@lucide/svelte/icons/image-off";
   import { gallery, lockPage } from "../lib/ui.svelte";
   import { holdOverlay } from "../lib/router.svelte";
+  import { imageSources } from "../lib/images";
+  import { PageSource } from "../lib/pageSource.svelte";
   import { t } from "../lib/i18n.svelte";
 
   let dialog: HTMLDialogElement;
@@ -15,7 +17,6 @@
   let zoomed = $state(false);
   // Largeur de la planche agrandie (px).
   let zoomWidth = $state(0);
-  let status = $state<"loading" | "ready" | "broken">("loading");
   let drag = $state(0);
   // Glissé vers le bas pour fermer (px).
   let pull = $state(0);
@@ -27,6 +28,8 @@
 
   const slide = $derived(gallery.slides[gallery.index]);
   const many = $derived(gallery.slides.length > 1);
+  const source = new PageSource(() => slide?.image, { armed: () => gallery.open });
+  const src = $derived(source.src);
 
   $effect(() => {
     if (gallery.open && !dialog.open) {
@@ -52,12 +55,10 @@
 
   // Nouvelle planche : chargement, zoom remis à zéro, voisines préchargées.
   $effect(() => {
-    const src = slide?.src;
-    if (!src) return;
-    status = "loading";
+    if (!slide?.image) return;
     zoomed = false;
     for (const near of [gallery.slides[gallery.index - 1], gallery.slides[gallery.index + 1]]) {
-      if (near) new Image().src = near.src;
+      if (near) new Image().src = imageSources(near.image)[0];
     }
   });
 
@@ -80,7 +81,7 @@
   // Toucher l'image : agrandie (jusqu'au double, sans dépasser trois fois sa taille réelle),
   // centrée sur le point touché.
   function toggleZoom(event: MouseEvent): void {
-    if (status !== "ready" || Math.abs(drag) > 4) return;
+    if (source.phase !== "ready" || Math.abs(drag) > 4) return;
     if (zoomed) {
       zoomed = false;
       return;
@@ -172,25 +173,25 @@
       onpointerup={onUp}
       onpointercancel={onUp}
     >
-      {#key slide.src}
+      {#key src}
         <!-- svelte-ignore a11y_click_events_have_key_events, a11y_no_noninteractive_element_interactions -->
         <img
           class="page"
-          class:ready={status === "ready"}
+          class:ready={source.phase === "ready"}
           style:--drag="{drag}px"
           style:--from="{direction * 24}px"
           style:width={zoomed ? `${zoomWidth}px` : undefined}
-          src={slide.src}
+          {src}
           alt={slide.title}
           draggable="false"
-          onload={() => (status = "ready")}
-          onerror={() => (status = "broken")}
+          onload={(event) => source.loaded(src, event.currentTarget as HTMLImageElement)}
+          onerror={() => source.failed(src)}
           onclick={toggleZoom}
         />
       {/key}
-      {#if status === "loading"}
+      {#if source.phase === "loading"}
         <span class="spinner" aria-hidden="true"></span>
-      {:else if status === "broken"}
+      {:else if source.phase === "failed"}
         <p class="broken"><ImageOff size={28} strokeWidth={2} aria-hidden="true" />{t("common.image_missing")}</p>
       {/if}
     </div>

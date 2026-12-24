@@ -131,7 +131,8 @@ export function answerConfirm(ok: boolean): void {
 
 // Planches en grand (fin de partie, atelier, case révélée), affichées par <Lightbox>.
 export interface Slide {
-  src: string;
+  // Planche, au sens d'images.ts (pas une adresse : la visionneuse choisit la source).
+  image: string;
   title: string;
   meta: string;
   link: string;
@@ -146,3 +147,6 @@ export function openGallery(slides: Slide[], index = 0): void {
   gallery.index = Math.max(0, Math.min(index, slides.length - 1));
   gallery.open = true;
 }
+
+// Clavier et souris : les touches de réponse s'affichent sur les choix.
+export const showKeys = typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;

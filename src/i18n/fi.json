@@ -376,6 +376,7 @@
     "other": "{n} elämää"
   },
   "mini.missing": "Siltä päivältä ei ole painosta.",
+  "mini.quit_text": "Pelisi päättyy tähän. Ennätyksesi säilyy.",
   "mini.verdict.perfect": "Kaikki oikein!",
   "mini.verdict.great": "Melkein täydellistä.",
   "mini.verdict.good": "Ei hassumpaa.",

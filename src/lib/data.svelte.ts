@@ -114,11 +114,6 @@ export async function allPeople(): Promise<People> {
   return { ...(archive?.artists || {}), ...artists };
 }
 
-// Première adresse d'une planche ; les adresses de secours : images.ts.
-export function imageUrl(item: Pick<Item, "image">): string {
-  return imageSources(item.image)[0];
-}
-
 export function photoUrl(artist: Artist | undefined): string | null {
   return artist?.photo ? `https://inducks.org/creators/photos/${encodeURIComponent(artist.photo)}` : null;
 }

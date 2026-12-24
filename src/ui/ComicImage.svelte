@@ -2,7 +2,7 @@
   // Une planche : chargement différé, fondu à l'arrivée, autres sources si la première ne répond
   // pas (images.ts), et un repli quand aucune ne la donne.
   import ImageOff from "@lucide/svelte/icons/image-off";
-  import { imageSources, reportImage } from "../lib/images";
+  import { PageSource } from "../lib/pageSource.svelte";
   import { t } from "../lib/i18n.svelte";
 
   interface Props {
@@ -22,28 +22,6 @@
   }
   let { image, alt = "", position = "50% 55%", duotone = false, eager = false, fit = "cover", zoom = 1, onfail, onready }: Props = $props();
 
-  const PATIENCE_MS = 9000;
-  let phase = $state<"loading" | "ready" | "failed">("loading");
-  let sources = $state.raw<string[]>([]);
-  let at = $state(0);
-  const src = $derived(sources[at]);
-
-  $effect.pre(() => {
-    sources = imageSources(image);
-    at = 0;
-    phase = "loading";
-  });
-
-  function next(failed: string): void {
-    // Une source déjà abandonnée peut encore répondre : elle ne compte plus.
-    if (failed !== src || phase !== "loading") return;
-    reportImage(failed, false);
-    if (at + 1 < sources.length) at += 1;
-    else {
-      phase = "failed";
-      onfail?.();
-    }
-  }
   // Une source muette ne bloque pas la planche. Le compte ne part qu'une fois l'image demandée :
   // une vignette loin de l'écran attend son tour sans que rien ne soit en panne.
   let img = $state<HTMLImageElement>();
@@ -57,16 +35,12 @@
     observer.observe(img);
     return () => observer.disconnect();
   });
-  $effect(() => {
-    if (!near || phase !== "loading" || !src) return;
-    const current = src;
-    const timer = setTimeout(() => next(current), PATIENCE_MS);
-    return () => clearTimeout(timer);
-  });
+  const source = new PageSource(() => image, { armed: () => near, onready: () => onready?.(), onfail: () => onfail?.() });
+  const src = $derived(source.src);
 </script>
 
-<span class="comic" class:duotone class:ready={phase === "ready"} class:contain={fit === "contain"}>
-  {#if phase !== "failed"}
+<span class="comic" class:duotone class:ready={source.phase === "ready"} class:contain={fit === "contain"}>
+  {#if source.phase !== "failed"}
     <img
       bind:this={img}
       {src}
@@ -78,15 +52,10 @@
       style:object-position={position}
       style:transform={zoom !== 1 ? `scale(${zoom})` : undefined}
       style:transform-origin={zoom !== 1 ? position : undefined}
-      onload={(event) => {
-        const loaded = event.currentTarget as HTMLImageElement;
-        if (loaded.naturalWidth < 60) return next(src);
-        reportImage(src, true);
-        phase = "ready";
-        onready?.();
-      }}
-      onerror={() => next(src)}
+      onload={(event) => source.loaded(src, event.currentTarget as HTMLImageElement)}
+      onerror={() => source.failed(src)}
     />
+    {#if eager && source.phase === "loading"}<span class="wait" aria-hidden="true"></span>{/if}
   {:else}
     <span class="missing" role="img" aria-label={t("common.image_missing")}>
       <ImageOff size={22} strokeWidth={2} aria-hidden="true" />
@@ -119,12 +88,37 @@
   .ready img {
     opacity: 1;
   }
+  /* L'attente ne se montre que si elle dure. */
+  .wait {
+    position: absolute;
+    left: 50%;
+    top: 50%;
+    width: 26px;
+    height: 26px;
+    margin: -13px 0 0 -13px;
+    border: 3px solid var(--ink-3);
+    border-right-color: transparent;
+    border-radius: 50%;
+    animation:
+      spin 800ms linear infinite,
+      fade-in 200ms 600ms both;
+  }
   .missing {
     display: grid;
     place-items: center;
     width: 100%;
     height: 100%;
     color: var(--ink-3);
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(1turn);
+    }
+  }
+  @keyframes fade-in {
+    from {
+      opacity: 0;
+    }
   }
   /* Bichromie : la planche en niveaux de gris, multipliée sur le jaune, puis une trame. */
   .duotone {

@@ -6,7 +6,7 @@
   import { rightSlots } from "../lib/minis";
   import { toItem, storyTitle, type Item, type People } from "../lib/data.svelte";
   import type { ItemRow } from "../lib/data.svelte";
-  import { reducedMotion } from "../lib/ui.svelte";
+  import { reducedMotion, showKeys } from "../lib/ui.svelte";
   import { t } from "../lib/i18n.svelte";
 
   interface Props {
@@ -15,11 +15,13 @@
     card: ItemRow;
     people: People;
     chosen: number | null;
+    ready: boolean;
+    onready: () => void;
     onanswer: (slot: number, correct: boolean) => void;
     onfail: () => void;
     onzoom: (row: ItemRow) => void;
   }
-  let { placed, card, people, chosen, onanswer, onfail, onzoom }: Props = $props();
+  let { placed, card, people, chosen, ready, onready, onanswer, onfail, onzoom }: Props = $props();
 
   const byYear = (a: ItemRow, b: ItemRow) => (a[6] ?? 0) - (b[6] ?? 0);
   const sorted = $derived([...placed].sort(byYear));
@@ -42,8 +44,18 @@
   }
 
   // Glisser la planche au doigt ou à la souris ; un simple toucher sur une place suffit aussi.
+  // Pendant le geste elle rapetisse et se tient au-dessus du doigt : on voit où on la pose.
+  const HELD_PX = 92;
+  const EDGE_PX = 44;
   let strip: HTMLElement;
-  let drag = $state<{ x: number; y: number; dx: number; dy: number; over: number | null } | null>(null);
+  let drag = $state<{ startX: number; startY: number; x: number; y: number; moved: boolean; box: DOMRect; over: number | null } | null>(null);
+  const held = $derived.by(() => {
+    if (!drag?.moved) return undefined;
+    const scale = Math.min(1, HELD_PX / drag.box.width);
+    const x = drag.x - (drag.box.left + drag.box.width / 2);
+    const y = drag.y - (drag.box.top + drag.box.height / 2) - (drag.box.height * scale) / 2 - 22;
+    return `translate(${x}px, ${y}px) scale(${scale})`;
+  });
   function slotUnder(x: number, y: number): number | null {
     let best: number | null = null;
     let distance = 90;
@@ -59,26 +71,37 @@
     return best;
   }
   function down(event: PointerEvent): void {
-    if (answered || event.button !== 0) return;
-    (event.currentTarget as HTMLElement).setPointerCapture(event.pointerId);
-    drag = { x: event.clientX, y: event.clientY, dx: 0, dy: 0, over: null };
+    if (answered || !ready || event.button !== 0) return;
+    const node = event.currentTarget as HTMLElement;
+    node.setPointerCapture(event.pointerId);
+    drag = { startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false, box: node.getBoundingClientRect(), over: null };
+    requestAnimationFrame(follow);
   }
   function move(event: PointerEvent): void {
     if (!drag) return;
-    drag = { ...drag, dx: event.clientX - drag.x, dy: event.clientY - drag.y, over: slotUnder(event.clientX, event.clientY) };
-    // Près d'un bord, la frise défile sous la planche.
+    drag.x = event.clientX;
+    drag.y = event.clientY;
+    drag.moved ||= Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > 12;
+    drag.over = drag.moved ? slotUnder(drag.x, drag.y) : null;
+  }
+  // Tant que la planche est tenue près d'un bord, la frise défile, même doigt immobile.
+  function follow(): void {
+    if (!drag || !strip?.isConnected) return;
     const box = strip.getBoundingClientRect();
-    if (event.clientX < box.left + 40) strip.scrollBy({ left: -12 });
-    else if (event.clientX > box.right - 40) strip.scrollBy({ left: 12 });
+    const step = drag.x < box.left + EDGE_PX ? -9 : drag.x > box.right - EDGE_PX ? 9 : 0;
+    if (drag.moved && step) {
+      strip.scrollLeft += step;
+      drag.over = slotUnder(drag.x, drag.y);
+    }
+    requestAnimationFrame(follow);
   }
   function up(): void {
     const over = drag?.over ?? null;
-    const moved = drag ? Math.hypot(drag.dx, drag.dy) > 12 : false;
     drag = null;
-    if (moved && over !== null) place(over);
+    if (over !== null) place(over);
   }
   function place(slot: number): void {
-    if (!answered) onanswer(slot, good.includes(slot));
+    if (!answered && ready) onanswer(slot, good.includes(slot));
   }
 
   // La frise s'ouvre sur son milieu, puis sur la planche qui vient d'être rangée.
@@ -97,14 +120,17 @@
       <!-- svelte-ignore a11y_no_static_element_interactions -->
       <div
         class="card"
-        class:dragging={drag}
-        style:transform={drag ? `translate(${drag.dx}px, ${drag.dy}px) rotate(${Math.max(-6, Math.min(6, drag.dx / 30))}deg)` : undefined}
+        class:dragging={drag?.moved}
+        style:transform={held}
         onpointerdown={down}
         onpointermove={move}
         onpointerup={up}
         onpointercancel={() => (drag = null)}
       >
-        <ComicImage image={item.image} eager fit="cover" position="50% 20%" {onfail} />
+        <ComicImage image={item.image} eager fit="cover" position="50% 20%" {onready} onfail={() => {
+          onready();
+          onfail();
+        }} />
       </div>
       <p class="ask display">{t("mini.line.ask")}</p>
     {:else}
@@ -135,8 +161,8 @@
 </div>
 
 {#snippet slot(i: number)}
-  <button type="button" class="slot" class:over={drag?.over === i} data-slot={i} aria-label={slotLabel(i)} title={slotLabel(i)} onclick={() => place(i)}>
-    <Plus size={20} strokeWidth={3} aria-hidden="true" />
+  <button type="button" class="slot" class:over={drag?.over === i} data-slot={i} disabled={!ready} aria-label={slotLabel(i)} title={slotLabel(i)} aria-keyshortcuts={showKeys && i < 9 ? String(i + 1) : undefined} onclick={() => place(i)}>
+    {#if showKeys && i < 9}<span class="key" data-key={i + 1} aria-hidden="true"></span>{:else}<Plus size={20} strokeWidth={3} aria-hidden="true" />{/if}
   </button>
 {/snippet}
 
@@ -177,7 +203,7 @@
   }
   .dragging {
     cursor: grabbing;
-    transition: none;
+    transition: transform 70ms linear;
   }
   .ask {
     font-size: 26px;
@@ -350,6 +376,28 @@
     .year,
     .fresh button {
       animation: none;
+    }
+  }
+  /* Petit téléphone debout : tout rapetisse, rien ne se recouvre. */
+  @media (max-height: 640px) and (max-width: 639px) {
+    .line {
+      --w: 62px;
+      gap: 8px;
+    }
+    .card-area {
+      gap: 8px;
+    }
+    .card {
+      min-height: 96px;
+    }
+    .ask {
+      font-size: 22px;
+    }
+    .year {
+      font-size: 38px;
+    }
+    .verdict .serif {
+      font-size: 18px;
     }
   }
   /* Téléphone couché : la planche à gauche de la question, la frise dessous. */

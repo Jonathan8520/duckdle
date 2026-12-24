@@ -376,6 +376,7 @@
     "other": "{n} levens"
   },
   "mini.missing": "Er is geen editie voor die dag.",
+  "mini.quit_text": "Je spel stopt hier. Je record blijft bewaard.",
   "mini.verdict.perfect": "Foutloos!",
   "mini.verdict.great": "Bijna perfect.",
   "mini.verdict.good": "Helemaal niet slecht.",

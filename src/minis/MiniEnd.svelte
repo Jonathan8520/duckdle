@@ -56,7 +56,7 @@
 
 <div class="end">
   <section class="score {ink}">
-    <h1 class="display">{t(`mini.${id}.name`)}</h1>
+    <h1 class="display" tabindex="-1">{t(`mini.${id}.name`)}</h1>
     {#if endless}
       <p class="big display num">{formatNumber(score)}</p>
       <p class="say">{fresh && score > record && score > 0 ? t("end.record") : t("home.record", { n: Math.max(record, score) })}</p>

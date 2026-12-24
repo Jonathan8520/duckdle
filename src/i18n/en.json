@@ -376,6 +376,7 @@
     "other": "{n} lives"
   },
   "mini.missing": "There's no issue for that day.",
+  "mini.quit_text": "Your game ends here. Your best score is kept.",
   "mini.verdict.perfect": "Flawless!",
   "mini.verdict.great": "Almost perfect.",
   "mini.verdict.good": "Not bad at all.",

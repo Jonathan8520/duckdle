@@ -376,6 +376,7 @@
     "other": "{n} vite"
   },
   "mini.missing": "Quel giorno non c'è nessuna edizione.",
+  "mini.quit_text": "La partita finisce qui. Il tuo record resta salvato.",
   "mini.verdict.perfect": "Nessun errore!",
   "mini.verdict.great": "Quasi perfetto.",
   "mini.verdict.good": "Niente male.",

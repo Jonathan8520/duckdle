@@ -15,7 +15,7 @@
   import { panelShare, type PanelStat } from "../lib/online.svelte";
   import { pageSlide } from "../lib/slides";
   import type { Item } from "../lib/data.svelte";
-  import { shell, askConfirm, confirmState, gallery, openGallery, haptic } from "../lib/ui.svelte";
+  import { shell, askConfirm, confirmState, gallery, openGallery, haptic, showKeys } from "../lib/ui.svelte";
   import { setGuard } from "../lib/router.svelte";
   import { t, formatNumber } from "../lib/i18n.svelte";
 
@@ -46,7 +46,6 @@
     const text = result.correct ? t("game.live_right", { verdict, points }) : t("game.live_wrong", { verdict, name, points });
     return text.replace(/\s*\.\s*\.$/, ".");
   });
-  const showKeys = typeof matchMedia === "function" && matchMedia("(hover: hover) and (pointer: fine)").matches;
   let pressed = $state<string | null>(null);
   // La carte réponse arrive juste après la couleur des tuiles.
   let answerShown = $state(false);

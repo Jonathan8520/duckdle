@@ -58,9 +58,9 @@
     border-bottom: 3px solid var(--ink);
   }
   h1 {
-    min-height: 0.9em;
+    min-height: 1em;
     font-size: clamp(40px, 11vw, 76px);
-    line-height: 0.9;
+    line-height: 1;
   }
   header p {
     font-size: 14px;

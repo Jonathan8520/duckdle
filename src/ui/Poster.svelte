@@ -3,7 +3,7 @@
   // planche : le cyan est ce qui lui manque de rouge, le magenta de vert, le jaune de bleu. Les
   // quatre passées, la planche est exactement celle d'origine.
   import { untrack } from "svelte";
-  import { imageSources, reportImage } from "../lib/images";
+  import { PageSource } from "../lib/pageSource.svelte";
   import { inkCount, type Ink } from "../lib/edition";
   import { reducedMotion } from "../lib/ui.svelte";
 
@@ -17,14 +17,10 @@
   let { image, inks, fresh = null, alt = "" }: Props = $props();
   const uid = $props.id();
 
-  const sources = $derived(imageSources(image));
-  let at = $state(0);
-  let loaded = $state(false);
-  $effect.pre(() => {
-    image;
-    at = 0;
-    loaded = false;
-  });
+  // Sans encre, la planche n'est pas demandée : rien à charger, rien à attendre.
+  const source = new PageSource(() => image, { armed: () => count > 0 });
+  const src = $derived(source.src);
+  const loaded = $derived(source.phase === "ready");
 
   // Luminance, pour le noir : il dépose les traits là où les autres encres manquent encore.
   const LUM = [0.3, 0.59, 0.11];
@@ -52,24 +48,18 @@
     <span class="mystery display" aria-hidden="true">?</span>
   {:else}
     {#if animated && inkCount(before) > 0}
-      <img src={sources[at]} alt="" referrerpolicy="no-referrer" draggable="false" style:filter="url(#{uid}-was)" />
+      <img {src} alt="" referrerpolicy="no-referrer" draggable="false" style:filter="url(#{uid}-was)" />
     {/if}
     <img
       class="now"
       class:roll={animated && loaded}
-      src={sources[at]}
+      {src}
       {alt}
       referrerpolicy="no-referrer"
       draggable="false"
       style:filter={count === 4 ? undefined : `url(#${uid}-now)`}
-      onload={() => {
-        reportImage(sources[at], true);
-        loaded = true;
-      }}
-      onerror={() => {
-        reportImage(sources[at], false);
-        if (at + 1 < sources.length) at += 1;
-      }}
+      onload={(event) => source.loaded(src, event.currentTarget as HTMLImageElement)}
+      onerror={() => source.failed(src)}
     />
     {#if animated && loaded}<span class="roller {fresh}" aria-hidden="true"></span>{/if}
   {/if}

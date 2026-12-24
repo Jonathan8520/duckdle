@@ -376,6 +376,7 @@
     "other": "{n} vidas"
   },
   "mini.missing": "Ese día no hay edición.",
+  "mini.quit_text": "Tu partida termina aquí. Tu récord se guarda.",
   "mini.verdict.perfect": "¡Sin fallos!",
   "mini.verdict.great": "Casi perfecto.",
   "mini.verdict.good": "Nada mal.",

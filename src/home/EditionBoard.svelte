@@ -26,12 +26,19 @@
   let { day, today, number, theme, people }: Props = $props();
 
   let edition = $state.raw<Edition | null>(null);
+  // Pas d'édition ce jour-là : il reste le grand défi, seul.
+  let missing = $state(false);
   $effect(() => {
     let alive = true;
     edition = null;
+    missing = false;
     loadTitles();
     loadEdition(day)
-      .then((e) => alive && (edition = e))
+      .then((e) => {
+        if (!alive) return;
+        edition = e;
+        missing = !e;
+      })
       .catch(() => {});
     return () => {
       alive = false;
@@ -47,7 +54,7 @@
 
   const games = $derived.by(() => {
     progress.version;
-    return GAMES.map(({ id, ink }) => {
+    return GAMES.filter((g) => !missing || g.id === "daily").map(({ id, ink }) => {
       const arg = today ? "" : day;
       if (id === "daily") {
         const own = challengeResult(day);
@@ -66,7 +73,8 @@
   }
 </script>
 
-<div class="board">
+<div class="board" class:alone={missing}>
+  {#if !missing}
   <section class="sheet" aria-labelledby="poster-title">
     <div class="paper">
       {#if poster}
@@ -91,6 +99,7 @@
       {/if}
     </div>
   </section>
+  {/if}
 
   <div class="games">
     {#each games as game (game.id)}
@@ -149,6 +158,9 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
+  .alone .games {
+    grid-template-columns: minmax(0, 1fr);
+  }
   /* Téléphone très étroit, ou langue aux mots longs : une case par ligne plutôt que des mots coupés. */
   @media (max-width: 339px) {
     .games {
@@ -173,6 +185,9 @@
       grid-template-columns: minmax(260px, 27%) minmax(0, 1fr);
       gap: 20px;
       align-items: stretch;
+    }
+    .alone {
+      grid-template-columns: minmax(0, 1fr);
     }
     .sheet {
       grid-template-columns: minmax(0, 1fr);

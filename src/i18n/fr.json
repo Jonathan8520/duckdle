@@ -376,6 +376,7 @@
     "other": "{n} vies"
   },
   "mini.missing": "Il n'y a pas d'édition ce jour-là.",
+  "mini.quit_text": "Ta partie s'arrête là. Ton record est gardé.",
   "mini.verdict.perfect": "Sans faute !",
   "mini.verdict.great": "Presque parfait.",
   "mini.verdict.good": "Pas mal du tout.",

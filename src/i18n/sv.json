@@ -376,6 +376,7 @@
     "other": "{n} liv"
   },
   "mini.missing": "Det finns ingen utgåva den dagen.",
+  "mini.quit_text": "Ditt spel slutar här. Ditt rekord sparas.",
   "mini.verdict.perfect": "Alla rätt!",
   "mini.verdict.great": "Nästan perfekt.",
   "mini.verdict.good": "Inte illa alls.",

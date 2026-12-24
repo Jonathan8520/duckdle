@@ -146,17 +146,6 @@
     position: absolute;
     top: 6px;
     left: 6px;
-    display: grid;
-    place-items: center;
-    min-width: 19px;
-    height: 19px;
-    padding: 0 4px;
-    border: 1px solid var(--ink-3);
-    border-radius: 5px;
-    color: var(--ink-2);
-    font-size: 11px;
-    font-weight: 800;
-    line-height: 1;
   }
   .face {
     display: grid;

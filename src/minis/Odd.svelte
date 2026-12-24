@@ -6,6 +6,7 @@
   import Rich from "../ui/Rich.svelte";
   import type { OddRound } from "../lib/minis";
   import { toItem, storyTitle, type People } from "../lib/data.svelte";
+  import { showKeys } from "../lib/ui.svelte";
   import { t } from "../lib/i18n.svelte";
 
   interface Props {
@@ -13,16 +14,24 @@
     people: People;
     // Planche choisie, une fois la réponse donnée.
     chosen: number | null;
+    // Les quatre planches sont affichées ou déclarées introuvables.
+    ready: boolean;
+    onready: () => void;
     onanswer: (choice: number, correct: boolean) => void;
     onfail: () => void;
     onzoom: (index: number) => void;
   }
-  let { round, people, chosen, onanswer, onfail, onzoom }: Props = $props();
+  let { round, people, chosen, ready, onready, onanswer, onfail, onzoom }: Props = $props();
   const items = $derived(round.items.map(toItem));
   const name = (i: number) => people[items[i].artist]?.name ?? items[i].artist;
   // N'importe laquelle des trois autres.
   const regular = $derived(round.odd === 0 ? 1 : 0);
   const answered = $derived(chosen !== null);
+  let settled = 0;
+  function settle(): void {
+    settled += 1;
+    if (settled === round.items.length) onready();
+  }
 </script>
 
 <div class="odd">
@@ -36,10 +45,16 @@
         class:stranger={answered && stranger}
         class:same={answered && !stranger}
         class:missed={chosen === i && !stranger}
+        disabled={!ready}
+        aria-keyshortcuts={showKeys && !answered ? String(i + 1) : undefined}
         aria-label={answered ? `${name(i)} ${item.year}, ${storyTitle(item)}` : t("mini.odd.pick", { n: i + 1 })}
         onclick={() => (answered ? onzoom(i) : onanswer(i, stranger))}
       >
-        <ComicImage image={item.image} eager fit="cover" position="50% 40%" zoom={1.04} {onfail} />
+        <ComicImage image={item.image} eager fit="cover" position="50% 40%" zoom={1.04} onready={settle} onfail={() => {
+          settle();
+          onfail();
+        }} />
+        {#if showKeys && !answered}<span class="key" aria-hidden="true">{i + 1}</span>{/if}
         {#if answered}
           <span class="label"><b>{name(i)}</b> {item.year}</span>
           {#if stranger}<span class="badge good"><Check size={22} strokeWidth={3} aria-hidden="true" /></span>
@@ -128,6 +143,11 @@
     height: 36px;
     border-radius: 50%;
   }
+  .key {
+    position: absolute;
+    top: 8px;
+    left: 8px;
+  }
   .good {
     background: var(--blue);
     color: var(--on-blue);
@@ -150,8 +170,21 @@
       animation: none;
     }
   }
+  /* Téléphone couché : une rangée de quatre, pour voir des planches et non des bandes. */
+  @media (max-height: 520px) and (min-width: 560px) {
+    .odd {
+      gap: 6px;
+    }
+    .grid {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+      grid-template-rows: minmax(0, 1fr);
+    }
+    .explain {
+      font-size: 14px;
+    }
+  }
   /* Écran large : les quatre planches côte à côte, à la taille du scan. */
-  @media (min-width: 900px) {
+  @media (min-width: 900px) and (min-height: 521px) {
     .grid {
       grid-template-columns: repeat(4, minmax(0, 1fr));
       grid-template-rows: minmax(0, 1fr);

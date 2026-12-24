@@ -1,5 +1,6 @@
 // L'édition du jour : les trois petits jeux se jouent, impriment leur encre, se reprennent, et
 // les parties sans fin s'arrêtent au bout de trois vies.
+import type { Page } from "@playwright/test";
 import { test, expect, open, panel, playMini, YESTERDAY } from "./fixtures";
 
 test("les trois petits jeux impriment chacun leur encre", async ({ page }) => {
@@ -42,15 +43,17 @@ test("un petit jeu quitté se reprend à la manche suivante", async ({ page }) =
   await expect(page.locator(".strip .done")).toHaveCount(3);
 });
 
-test("la planche se glisse jusqu'à sa place", async ({ page, isMobile }) => {
-  test.skip(isMobile, "à la souris");
+test("la planche se glisse jusqu'à sa place, sans la cacher", async ({ page }) => {
   await open(page, "#/frise");
+  await expect(page.locator(".slot").first()).toBeEnabled();
   const card = await page.locator(".card").boundingBox();
   const slot = await page.locator(".slot").last().boundingBox();
   await page.mouse.move(card!.x + card!.width / 2, card!.y + card!.height / 2);
   await page.mouse.down();
   await page.mouse.move(slot!.x + slot!.width / 2, slot!.y + slot!.height / 2, { steps: 8 });
   await expect(page.locator(".slot.over")).toHaveCount(1);
+  // Tenue, la planche se place au-dessus du doigt.
+  await expect.poll(async () => { const held = (await page.locator(".card").boundingBox())!; return held.y + held.height; }).toBeLessThan(slot!.y + slot!.height / 2);
   await page.mouse.up();
   await expect(page.locator(".strip .done")).toHaveCount(2);
 });
@@ -88,4 +91,139 @@ test("Inducks en panne : les planches viennent du premier secours", async ({ pag
   const others = errors.filter((text) => !text.includes("Failed to load resource"));
   errors.length = 0;
   errors.push(...others);
+});
+
+const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
+const COPY = `<svg xmlns="http://www.w3.org/2000/svg" width="277" height="400"><rect width="277" height="400" fill="#f6d35b"/></svg>`;
+const inducksDown = (page: Page) => page.route(/^https:\/\/inducks\.org\//, (route) => route.abort());
+const allDown = (page: Page) => page.route(/^https:\/\/(inducks|duckdatabase|ibb)\./, (route) => route.abort());
+// Les échecs voulus ne sont pas des erreurs du site.
+const forgive = (errors: string[]) => errors.splice(0, errors.length, ...errors.filter((text) => !text.includes("Failed to load resource")));
+
+test("la frise défile, la page ne s'élargit jamais", async ({ page }) => {
+  await open(page, "#/frise");
+  for (let i = 0; i < 6; i++) {
+    await expect(page.locator(".slot").first()).toBeEnabled();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    const card = (await page.locator(".card").boundingBox())!;
+    expect(card.x).toBeGreaterThanOrEqual(0);
+    expect(card.x + card.width).toBeLessThanOrEqual(page.viewportSize()!.width);
+    await page.locator(".slot").nth(i % 2).click();
+    await page.locator("footer button").click();
+  }
+});
+
+for (const [width, height] of [[320, 568], [375, 553], [844, 390]]) {
+  test(`petit écran ${width} × ${height} : les quatre titres se touchent`, async ({ page, isMobile }) => {
+    test.skip(!isMobile, "au doigt");
+    await page.setViewportSize({ width, height });
+    await open(page, "#/titre");
+    for (let i = 0; i < 4; i++) {
+      const option = page.locator(".option").nth(i);
+      await expect(option).toBeEnabled();
+      // Rien ne recouvre le titre, avant comme après la réponse.
+      const free = () => option.evaluate((node) => {
+        const r = node.getBoundingClientRect();
+        return [0.15, 0.5, 0.85].every((k) => node.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height * k)));
+      });
+      expect(await free()).toBe(true);
+      await option.tap();
+      await expect(page.locator(".option.right")).toHaveCount(1);
+      expect(await free()).toBe(true);
+      await page.locator("footer button").tap();
+    }
+  });
+}
+
+test("planches introuvables : on réessaie, et le retour du réseau relance la manche", async ({ page, errors }) => {
+  await allDown(page);
+  await open(page, "#/intrus");
+  await expect(page.getByRole("button", { name: "Réessayer" })).toBeVisible();
+  await page.unroute(/^https:\/\/(inducks|duckdatabase|ibb)\./);
+  await page.evaluate(() => window.dispatchEvent(new Event("online")));
+  await expect(page.locator(".page .comic.ready")).toHaveCount(4);
+  await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
+  await expect(page.locator("header .mark:not(.none)")).toHaveCount(0);
+  forgive(errors);
+});
+
+test("on ne répond pas avant de voir les planches", async ({ page }) => {
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(/^https:\/\/inducks\.org\//, async (route) => {
+    await held;
+    await route.fallback();
+  });
+  await open(page, "#/intrus");
+  await expect(page.locator(".page")).toHaveCount(4);
+  await expect(page.locator(".page:disabled")).toHaveCount(4);
+  await page.keyboard.press("1");
+  await expect(page.locator("footer button")).toHaveCount(0);
+  release();
+  await expect(page.locator(".page:disabled")).toHaveCount(0);
+});
+
+test("une planche prise au secours s'ouvre aussi en grand", async ({ page, errors }) => {
+  await inducksDown(page);
+  await page.route(/^https:\/\/duckdatabase\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: COPY }));
+  await open(page, "#/intrus");
+  await page.locator(".page").first().click();
+  await page.locator(".page").first().click();
+  await expect(page.locator(".lightbox img.ready")).toBeVisible();
+  forgive(errors);
+});
+
+test("la planche du jour change de source quand Inducks reste muet ou rend un pixel", async ({ page }) => {
+  await open(page, "#/intrus");
+  await playMini(page, ".page:not(.answered)", 5);
+  await page.route(/^https:\/\/duckdatabase\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: COPY }));
+  await page.route(/^https:\/\/inducks\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/gif", body: PIXEL }));
+  await open(page);
+  await expect(page.locator(".sheet .poster.loaded")).toHaveCount(1);
+  await page.route(/^https:\/\/inducks\.org\//, () => {});
+  await page.reload();
+  await page.clock.fastForward(12_000);
+  await expect(page.locator(".sheet .poster.loaded")).toHaveCount(1);
+});
+
+test("au clavier : répondre, enchaîner, sans repartir du haut de la page", async ({ page, isMobile }) => {
+  test.skip(isMobile, "au clavier");
+  await open(page, "#/frise");
+  for (let i = 0; i < 6; i++) {
+    await expect(page.locator(".slot").first()).toBeEnabled();
+    await page.keyboard.press("1");
+    await expect(page.locator("footer button")).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(page.locator(i < 5 ? ".stage" : ".end h1")).toBeFocused();
+  }
+});
+
+test("une partie sans fin commencée ne se quitte pas sans le demander", async ({ page }) => {
+  await open(page);
+  await page.locator('a[href="#/titre/sans-fin"]').click();
+  await expect(page.locator(".mini")).toBeVisible();
+  // Jusqu'à la première bonne réponse.
+  for (let i = 0; i < 40 && !(await page.locator(".mini .count", { hasText: /^[1-9]/ }).count()); i++) {
+    const again = page.getByRole("button", { name: "Rejouer" });
+    if (await again.count()) await again.click();
+    await page.locator(".option:not(:disabled)").nth(i % 4).click();
+    await page.locator("footer button").click();
+  }
+  await page.getByRole("button", { name: "Quitter" }).click();
+  await expect(page.getByText("Quitter la partie ?")).toBeVisible();
+  await page.getByRole("button", { name: "Continuer" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  await expect(page.locator(".mini")).toBeVisible();
+  await page.goBack();
+  await expect(page.getByText("Quitter la partie ?")).toBeVisible();
+  await page.locator("dialog[open]").getByRole("button", { name: "Quitter" }).click();
+  await expect(page.locator(".board")).toBeVisible();
+});
+
+test("un jour sans édition ne propose que le grand défi", async ({ page, errors }) => {
+  await page.route(/\/data\/edition\//, (route) => route.fulfill({ status: 404, body: "" }));
+  await open(page);
+  await expect(page.locator("[data-game]")).toHaveCount(1);
+  await expect(panel(page, "daily")).toBeVisible();
+  forgive(errors);
 });

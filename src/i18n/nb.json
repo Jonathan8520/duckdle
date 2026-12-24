@@ -376,6 +376,7 @@
     "other": "{n} liv"
   },
   "mini.missing": "Det finnes ingen utgave den dagen.",
+  "mini.quit_text": "Spillet ditt slutter her. Rekorden din blir lagret.",
   "mini.verdict.perfect": "Feilfritt!",
   "mini.verdict.great": "Nesten perfekt.",
   "mini.verdict.good": "Slett ikke verst.",

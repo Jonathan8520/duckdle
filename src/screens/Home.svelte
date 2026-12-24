@@ -193,7 +193,7 @@
   }
   h1 {
     font-size: clamp(40px, 11vw, 76px);
-    line-height: 0.9;
+    line-height: 1;
   }
   .dateline {
     display: flex;
