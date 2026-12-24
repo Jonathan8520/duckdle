@@ -3,8 +3,9 @@ name: Réveil Supabase
 # Un projet Supabase gratuit se met en pause quand la base n'a pas reçu assez de requêtes
 # dans la semaine : il en faut « quelques-unes chaque jour » selon la documentation.
 # Deux lectures par semaine ne suffisaient pas (avertissement reçu le 2026-10-21).
-# Quatre passages par jour, deux lectures publiques à chaque fois (totaux de l'accueil
-# et défi du jour), le gardent éveillé même quand personne ne joue.
+# Quatre passages par jour, deux lectures publiques à chaque fois, le gardent éveillé même quand
+# personne ne joue. Leur journal montre combien de jeux ont été finis cette semaine et ce mois-ci :
+# c'est le seul endroit où ce compteur se lit.
 on:
   schedule:
     - cron: "23 */6 * * *"
@@ -18,19 +19,17 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Lire les statistiques publiques
+      - name: Lire le compteur de jeux finis
         env:
           # Clé publique du site (la même que dans src/lib/online.svelte.ts), faite pour être visible.
           SUPABASE_URL: https://jzzpyknxuueiynyugiox.supabase.co
           SUPABASE_KEY: sb_publishable_nMWd8aKhXrnJjy5JSLam0A_QUnMHVKH
         run: |
-          today=$(date -u +%F)
-          rpc() {
+          for days in 7 30; do
+            echo "Jeux finis en $days jours :"
             curl --fail --silent --show-error --retry 3 --retry-delay 20 \
-              -X POST "$SUPABASE_URL/rest/v1/rpc/$1" \
+              -X POST "$SUPABASE_URL/rest/v1/rpc/play_counts" \
               -H "apikey: $SUPABASE_KEY" -H "Content-Type: application/json" \
-              -d "$2"
+              -d "{\"days\": $days}"
             echo
-          }
-          rpc live_stats "{\"day_key\": \"$today\"}"
-          rpc daily_stats "{\"day_key\": \"$today\"}"
+          done

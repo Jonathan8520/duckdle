@@ -17,6 +17,8 @@ psql=(psql -h "$work" -p "$port" -U postgres -v ON_ERROR_STOP=1 -q -X)
 "${psql[@]}" -c "create database duckdle"
 "${psql[@]}" -d duckdle -f "$here/stubs.sql"
 for file in "$root"/supabase/migrations/*.sql; do
+  # Avant la migration qui retire l'ancien jeu : des parties, un compte et sa progression.
+  case "$file" in *_plays.sql) "${psql[@]}" -d duckdle -f "$here/before.sql" >/dev/null ;; esac
   "${psql[@]}" -d duckdle -1 -f "$file"
 done
 "${psql[@]}" -d duckdle -t -f "$here/test.sql"
