@@ -1,7 +1,7 @@
 // L'édition du jour : les trois petits jeux se jouent, impriment leur encre, se reprennent, et
 // les parties sans fin s'arrêtent au bout de trois vies.
 import type { Page } from "@playwright/test";
-import { test, expect, open, panel, playMini, YESTERDAY } from "./fixtures";
+import { test, expect, open, panel, playMini, TODAY, YESTERDAY } from "./fixtures";
 
 test("les trois petits jeux impriment chacun leur encre", async ({ page }) => {
   await open(page, "#/intrus");
@@ -173,18 +173,24 @@ test("une planche prise au secours s'ouvre aussi en grand", async ({ page, error
   forgive(errors);
 });
 
-test("la planche du jour change de source quand Inducks reste muet ou rend un pixel", async ({ page }) => {
-  await open(page, "#/intrus");
-  await playMini(page, ".page:not(.answered)", 5);
-  await page.route(/^https:\/\/duckdatabase\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: COPY }));
-  await page.route(/^https:\/\/inducks\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/gif", body: PIXEL }));
-  await open(page);
-  await expect(page.locator(".sheet .poster.loaded")).toHaveCount(1);
-  await page.route(/^https:\/\/inducks\.org\//, () => {});
-  await page.reload();
-  await page.clock.fastForward(12_000);
-  await expect(page.locator(".sheet .poster.loaded")).toHaveCount(1);
-});
+for (const [what, silent] of [["reste muet", true], ["rend un pixel", false]] as const) {
+  test(`la planche du jour change de source quand Inducks ${what}`, async ({ page, errors }) => {
+    // Un jeu déjà fini, sans passer par les écrans : aucune planche n'est en mémoire.
+    const state = { v: 1, modes: {}, artists: {}, daily: {}, archives: {}, seen: [], minis: { [TODAY]: { odd: { marks: ["ok", "ok", "ok", "ok", "ok"] } } } };
+    await page.addInitScript((value) => localStorage.setItem("coup-de-patte:v1", value), JSON.stringify(state));
+    await page.route(/^https:\/\/duckdatabase\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: COPY }));
+    await page.route(/^https:\/\/inducks\.org\//, (route) => (silent ? undefined : route.fulfill({ status: 200, contentType: "image/gif", body: PIXEL })));
+    await open(page);
+    const poster = page.locator(".sheet .poster");
+    if (silent) {
+      await expect(poster.locator("img.now")).toHaveAttribute("src", /inducks\.org/);
+      await page.clock.fastForward(12_000);
+    }
+    await expect(poster.locator("img.now")).toHaveAttribute("src", /duckdatabase\.org/);
+    await expect(page.locator(".sheet .poster.loaded")).toHaveCount(1);
+    forgive(errors);
+  });
+}
 
 test("au clavier : répondre, enchaîner, sans repartir du haut de la page", async ({ page, isMobile }) => {
   test.skip(isMobile, "au clavier");
@@ -246,6 +252,7 @@ test("la réponse tardive d'une source abandonnée ne vide pas la planche en gra
   });
   await page.route(/^https:\/\/duckdatabase\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: COPY }));
   await page.locator(".page").nth(1).click();
+  await expect(page.locator(".lightbox img")).toHaveAttribute("src", /inducks\.org/);
   await page.clock.fastForward(10_000);
   late();
   await expect(page.locator(".lightbox img.ready")).toBeVisible();

@@ -52,7 +52,8 @@ export { expect };
 
 // Ouvre une adresse du site, hors ligne, dans une langue donnée.
 export async function open(page: Page, hash = "#/", lang = "fr"): Promise<void> {
-  await page.goto(`./?offline&lang=${lang}${hash}`);
+  // Sans attendre les images : certains tests les retiennent exprès.
+  await page.goto(`./?offline&lang=${lang}${hash}`, { waitUntil: "domcontentloaded" });
 }
 
 // Lance la partie depuis l'écran d'accueil de la partie.
