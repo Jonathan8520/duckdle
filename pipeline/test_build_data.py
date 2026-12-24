@@ -24,8 +24,7 @@ def isv(header: list[str], rows: list[list[str]]) -> bytes:
     return ("\n".join(lines) + "\n").encode("utf-8")
 
 
-def make_archive(path: Path, traced: frozenset[str] = frozenset(), reassigned: dict[str, str] | None = None) -> None:
-    reassigned = reassigned or {}
+def make_archive(path: Path, traced: frozenset[str] = frozenset()) -> None:
     files: dict[str, bytes] = {}
     files["inducks_site.isv"] = isv(
         ["sitecode", "urlbase", "images", "sitename"],
@@ -50,14 +49,14 @@ def make_archive(path: Path, traced: frozenset[str] = frozenset(), reassigned: d
                 svc = f"{storycode}A"
                 stories.append([storycode, f"Story {storycode}", f"19{50 + s}-01-01", "", prefix])
                 versions.append([svc, storycode, "n", "10", "4"])
-                jobs.append([svc, reassigned.get(svc, code), "a", "N"])
+                jobs.append([svc, code, "a", "N"])
                 jobs.append([svc, "W1", "s", "N"])
                 issue = "fr/PM 500" if s < 6 else "us/WDC 100"
                 for printing in range(2):
                     entrycode = f"e{prefix}{a}{s}{printing}"
                     lang = "fr" if printing == 0 else "en"
                     changes = "traced" if svc in traced else ""
-                    entries.append([entrycode, issue, svc, lang, f"Titre {storycode}", "N", "N", "", changes])
+                    entries.append([entrycode, issue, svc, lang, f"{'Titre' if lang == 'fr' else 'Title'} {storycode}", "Y", "N", "N", "", changes])
                     filename = f"{lang}_{prefix.lower()}{a}{s}_001.jpg"
                     urls.append([entrycode, "webusers", "1", f"2020/01/{filename}", storycode, "Y"])
                     urls.append([entrycode, "thumbnails3", "1", f"webusers/{filename}", storycode, "Y"])
@@ -106,7 +105,7 @@ def make_archive(path: Path, traced: frozenset[str] = frozenset(), reassigned: d
         versions.append([svc, storycode, kind, "0" if svc == "X 5A" else "10", "1" if svc == "X 5A" else "4"])
         for artist in artists:
             jobs.append([svc, artist, "a", "N"])
-        entries.append([f"e{svc}", issue, svc, "fr", "Piège", "N", "N", comment, changes])
+        entries.append([f"e{svc}", issue, svc, "fr", "Piège", "Y", "N", "N", comment, changes])
         urls.append([f"e{svc}", "webusers", "1", f"2020/01/fr_{svc}.jpg", storycode, public])
 
     # Univers : toutes les histoires ont Donald pour héros, sauf X 16 (Winnie l'ourson),
@@ -149,7 +148,7 @@ def make_archive(path: Path, traced: frozenset[str] = frozenset(), reassigned: d
     files["inducks_storyversion.isv"] = isv(["storyversioncode", "storycode", "kind", "entirepages", "rowsperpage"], versions)
     files["inducks_storyjob.isv"] = isv(["storyversioncode", "personcode", "plotwritartink", "doubt"], jobs)
     files["inducks_entry.isv"] = isv(
-        ["entrycode", "issuecode", "storyversioncode", "languagecode", "title", "mirrored", "sideways", "entrycomment", "changes"],
+        ["entrycode", "issuecode", "storyversioncode", "languagecode", "title", "reallytitle", "mirrored", "sideways", "entrycomment", "changes"],
         entries,
     )
     files["inducks_entryurl.isv"] = isv(["entrycode", "sitecode", "pagenumber", "url", "storycode", "public"], urls)
@@ -172,170 +171,112 @@ class PipelineTest(unittest.TestCase):
         self.archive = self.root / "isv.tgz"
         make_archive(self.archive)
         self.out = self.root / "data"
-        # L'archive d'essai n'a que dix dessinateurs par pays : assez ici pour un mode.
-        patcher = mock.patch.object(bd, "COUNTRY_MIN_ARTISTS", 10)
-        patcher.start()
-        self.addCleanup(patcher.stop)
+        self.reserve = self.root / "reserve.json"
+        # L'archive d'essai n'a que huit planches par dessinateur, et des noms à elle.
+        for name, value in (("OPEN_THRESHOLD", 8), ("KNOWN_NAMES", ("Artiste U3", "Nazio Uno", "Inconnu au bataillon"))):
+            patcher = mock.patch.object(bd, name, value)
+            patcher.start()
+            self.addCleanup(patcher.stop)
 
     def tearDown(self) -> None:
         self.tmp.cleanup()
 
-    def run_pipeline(self, today: dt.date = TODAY, extra: list[str] | None = None) -> None:
-        code = bd.main(["--archive", str(self.archive), "--out", str(self.out), "--today", today.isoformat(), *(extra or [])])
-        self.assertEqual(code, 0)
+    def run_pipeline(self, *extra: str) -> int:
+        return bd.main(["--archive", str(self.archive), "--out", str(self.out), "--reserve", str(self.reserve), "--today", TODAY.isoformat(), *extra])
 
     def read(self, name: str):
         return json.loads((self.out / name).read_text(encoding="utf-8"))
 
-    def test_modes_and_filters(self) -> None:
-        self.run_pipeline()
-        meta = self.read("meta.json")
-        # Toutes les histoires de l'archive d'essai sont des Canards parues dans les années 1950.
-        self.assertEqual({m["id"] for m in meta["modes"]}, {"us", "it", "fr", "francais", "tous", "canards", "classiques"})
-        us = self.read("mode-us.json")
-        ids = {row[0] for row in us["items"]}
-        self.assertEqual(len(us["artists"]), 10)
-        self.assertEqual(len(ids), 83)
-        traps = ("X 1A", "X 2A", "X 3A", "X 4A", "X 5A", "X 6A", "X 7A", "X 8A", "X 10A", "X 12A", "X 13A", "X 14A", "X 15A", "X 16A", "X 17A")
-        for trap in (*traps, "X 19A", "X 20A", "X 21A", "IC DGIO 3A"):
-            self.assertNotIn(trap, ids)
-        # Sans héros, mais avec Donald et Daisy : l'histoire reste.
-        self.assertIn("X 18A", ids)
-        # Une simple suite, ou le remake de sa propre histoire, restent de la main du dessinateur.
-        self.assertIn("X 9A", ids)
-        self.assertIn("X 11A", ids)
-        excluded = bd.build(bd.load_tables(self.archive), TODAY).excluded
+    def read_reserve(self):
+        return json.loads(self.reserve.read_text(encoding="utf-8"))
+
+    def test_pages_and_filters(self) -> None:
+        self.assertEqual(self.run_pipeline(), 0)
+        reserve = self.read_reserve()
+        stories = {row[0] for row in reserve["pages"]}
+        # 20 dessinateurs à huit histoires, dix à cinq, et trois pièges qui n'en sont pas.
+        self.assertEqual(len(stories), 20 * 8 + 10 * 5 + 3)
+        traps = ("X 1", "X 2", "X 3", "X 4", "X 5", "X 6", "X 7", "X 8", "X 10", "X 12", "X 13", "X 14", "X 15", "X 16", "X 17")
+        for trap in (*traps, "X 19", "X 20", "X 21", "IC DGIO 3"):
+            self.assertNotIn(trap, stories)
+        # Sans héros, mais avec Donald et Daisy : l'histoire reste. Une simple suite, ou le remake
+        # de sa propre histoire, restent de la main du dessinateur.
+        self.assertLessEqual({"X 18", "X 9", "X 11"}, stories)
+        excluded = bd.build(bd.load_tables(self.archive)).excluded
         self.assertEqual(len(excluded["dessin repris d'une histoire d'un autre dessinateur"]), 2)
         self.assertEqual(excluded["histoire non Disney (en-tête Q d'Inducks)"], {"X 15"})
         self.assertEqual(excluded["hors des univers Canards et Souris (Winnie, Zorro, films…)"], {"X 16", "X 17", "X 21"})
         self.assertEqual(excluded["jeu (cases à remettre dans l'ordre, devinette, quiz…)"], {"X 10", "X 19"})
         self.assertEqual(excluded["page de jeux ou pas une bande dessinée (titre, production)"], {"X 20", "IC DGIO 3"})
         # Le scan de l'édition française est préféré, jamais le site de vignettes.
-        self.assertTrue(all("/fr_" in row[3] and "thumbnails" not in row[3] for row in us["items"]))
-        fr = self.read("mode-fr.json")
-        self.assertTrue(all(not row[1].endswith(("-6", "-7")) for row in fr["items"]))
-        self.assertEqual(len(fr["items"]), 121)
-        self.assertNotIn("debutant", {m["id"] for m in self.read("meta.json")["modes"]})
-        # Chaque mode a une vignette tirée de ses propres cases.
-        for m in self.read("meta.json")["modes"]:
-            images = {row[3] for row in self.read(f"mode-{m['id']}.json")["items"]}
-            self.assertIn(m["cover"], images)
-        # Les Français entrent dès quatre cases ici, mais pas dans « Tous » (six cases minimum).
-        francais = self.read("mode-francais.json")
-        # Le dessinateur sans nationalité mais aux histoires françaises (codes « F ») est inclus.
-        self.assertEqual(len(francais["artists"]), 10)
-        self.assertIn("N0", francais["artists"])
-        self.assertTrue(all(code[0] in "FN" for code in francais["artists"]))
-        tous = self.read("mode-tous.json")
-        self.assertEqual({code[0] for code in tous["artists"]}, {"U", "I"})
-        self.assertEqual(len(tous["weights"]), len(tous["artists"]))
+        self.assertTrue(all("/fr_" in row[2] and "thumbnails" not in row[2] for row in reserve["pages"]))
+
+    def test_artists_of_the_game(self) -> None:
+        self.run_pipeline()
+        reserve = self.read_reserve()
+        # Huit planches au moins : les Français d'essai n'en ont que cinq.
+        self.assertEqual({code[0] for code in reserve["weights"]}, {"U", "I"})
         artists = self.read("artists.json")
+        self.assertEqual(set(artists), set(reserve["weights"]))
         self.assertEqual(artists["I1"]["name"], "Nazio Uno")
         self.assertEqual(artists["I2"]["name"], "Artiste I2")
+        # Les grands noms, dans l'ordre de la liste ; un nom introuvable est ignoré.
+        self.assertEqual(reserve["known"], ["U3", "I1"])
+        self.assertEqual(self.read("meta.json"), {"generated": TODAY.isoformat(), "source": "https://inducks.org/inducks/isv.tgz", "artists": 20, "known": 2, "pages": 213})
 
-    def test_small_countries_have_no_mode(self) -> None:
-        # Avec moins de vingt dessinateurs, un pays n'a pas son mode : les parties se
-        # ressembleraient toutes. Les kiosques et les autres modes ne changent pas.
-        with mock.patch.object(bd, "COUNTRY_MIN_ARTISTS", 20):
-            self.run_pipeline()
-        self.assertEqual({m["id"] for m in self.read("meta.json")["modes"]}, {"fr", "tous", "canards", "classiques"})
-        self.assertFalse((self.out / "mode-francais.json").exists())
+    def test_printed_year_and_country(self) -> None:
+        self.run_pipeline()
+        rows = {row[0]: row for row in self.read_reserve()["pages"]}
+        # Une histoire de 1950 scannée dans un Picsou Magazine de 2015 : les deux années se lisent.
+        self.assertEqual(rows["U U0-0"][3:], [1950, 2015, "fr", "d"])
+        self.assertEqual(rows["U U0-6"][3:], [1956, 1950, "us", "d"])
 
-    def test_kinds_and_translated_titles(self) -> None:
+    def test_titles_by_language(self) -> None:
         self.run_pipeline()
-        meta = {m["id"]: m for m in self.read("meta.json")["modes"]}
-        self.assertEqual(meta["us"]["kind"], "country")
-        self.assertEqual(meta["us"]["countries"], ["us"])
-        self.assertEqual(meta["fr"]["kind"], "kiosk")
-        self.assertEqual(meta["tous"]["kind"], "selection")
-        self.assertEqual(self.read("meta.json")["recentFrom"], TODAY.year - 20)
-        english = self.read("titles/en.json")
-        us = self.read("mode-us.json")
-        self.assertTrue(english)
-        self.assertTrue(set(english) <= {row[1] for m in meta for row in self.read(f"mode-{m}.json")["items"]} | {row[1] for row in self.read("archive.json")["items"]})
-        self.assertIn(us["items"][0][1], english)
+        reserve = self.read_reserve()
+        # Dans la langue du scan : son titre. Ailleurs : le titre courant dans cette langue, sinon l'original.
+        self.assertEqual(reserve["titles"]["fr"]["U U0-0"], "Titre U U0-0")
+        self.assertEqual(reserve["titles"]["en"]["U U0-0"], "Title U U0-0")
+        self.assertEqual(reserve["titles"]["it"]["U U0-0"], "Story U U0-0")
+        # « Le bon titre » : une planche par langue, avec le titre de ce numéro-là.
+        local = {row[0]: row for row in reserve["local"]["en"]}
+        self.assertIn("/en_", local["U U0-0"][2])
+        self.assertEqual(local["U U0-0"][7], "Title U U0-0")
+        self.assertEqual(reserve["local"]["it"], [])
 
-    def test_daily_is_stable_and_complete(self) -> None:
-        self.run_pipeline()
-        first = self.read("daily.json")["days"]
-        game = first[TODAY.isoformat()]
-        self.assertEqual(len(game["artists"]), bd.ARTISTS_PER_GAME)
-        self.assertEqual(len(game["rounds"]), bd.ROUNDS_PER_GAME)
-        archive = {row[0]: row for row in self.read("archive.json")["items"]}
-        for item_id in game["rounds"]:
-            self.assertIn(item_id, archive)
-            self.assertIn(archive[item_id][2], game["artists"])
-        # Le leurre (neuvième dessinateur) est aussi archivé.
-        archived_artists = self.read("archive.json")["artists"]
-        for code in game["artists"]:
-            self.assertIn(code, archived_artists)
-        # Une semaine plus tard, les jours déjà publiés ne bougent pas.
-        self.run_pipeline(TODAY + dt.timedelta(days=7))
-        later = self.read("daily.json")["days"]
-        for day, published in first.items():
-            self.assertEqual(later[day], published)
-        self.assertGreater(len(later), len(first))
+    def test_usual_title_is_the_most_printed(self) -> None:
+        issues = bd.Issues({}, {}, {"a": "1950", "b": "1990", "c": "2001"})
+        entries = [("a", "Le trésor"), ("b", "Le pont perdu !"), ("c", "Le Pont Perdu"), ("c", "Une faute")]
+        data = {
+            "inducks_story": [{"storycode": "S 1", "title": "The Lost Bridge"}],
+            "inducks_entry": [{"languagecode": "fr", "title": title, "reallytitle": "N" if title == "Une faute" else "Y", "storyversioncode": "S 1A", "issuecode": issue} for issue, title in entries],
+        }
+        page = {"story": "S 1", "lang": "de", "title": "Die Brücke"}
+        titles = bd.display_titles(data, {"S 1A": ("S 1", "n")}, [page], issues)
+        # Deux graphies d'un même titre comptent ensemble ; la plus récente s'affiche.
+        self.assertEqual(titles["fr"]["S 1"], "Le Pont Perdu")
+        self.assertEqual(titles["de"]["S 1"], "Die Brücke")
+        self.assertEqual(titles["en"]["S 1"], "The Lost Bridge")
 
-    def test_reschedule_keeps_published_days(self) -> None:
-        self.run_pipeline()
-        first = self.read("daily.json")["days"]
-        # Des défis à venir prévus avec une ancienne rotation : --reschedule les refait.
-        old = self.read("daily.json")
-        for key in old["days"]:
-            if key > (TODAY + dt.timedelta(days=1)).isoformat():
-                old["days"][key] = {**old["days"][key], "mode": "ancien"}
-        (self.out / "daily.json").write_text(json.dumps(old), encoding="utf-8")
-        self.run_pipeline(extra=["--reschedule"])
-        days = self.read("daily.json")["days"]
-        for key, game in first.items():
-            if key <= (TODAY + dt.timedelta(days=1)).isoformat():
-                self.assertEqual(days[key], game)
-            else:
-                self.assertNotEqual(days[key]["mode"], "ancien")
+    def test_clean_title(self) -> None:
+        self.assertEqual(bd.clean_title('  "Un fameux  coup de patte" '), "Un fameux coup de patte")
+        self.assertEqual(bd.clean_title('"Oui" ou "non"'), '"Oui" ou "non"')
+        self.assertEqual(bd.clean_title("(no title)"), "")
 
-    def test_upcoming_daily_is_redone_when_a_panel_is_dropped(self) -> None:
+    def test_traced_printing_leaves_the_game(self) -> None:
+        make_archive(self.archive, traced=frozenset({"U U0-0A"}))
         self.run_pipeline()
-        first = self.read("daily.json")["days"]
-        today = first[TODAY.isoformat()]
-        later_day = (TODAY + dt.timedelta(days=3)).isoformat()
-        dropped = next(i for i in first[later_day]["rounds"] if i not in today["rounds"])
-        # La semaine suivante, Inducks signale que toutes les parutions de cette case sont décalquées.
-        make_archive(self.archive, traced=frozenset({dropped}))
-        self.run_pipeline()
-        days = self.read("daily.json")["days"]
-        self.assertEqual(days[TODAY.isoformat()], today)
-        self.assertNotIn(dropped, days[later_day]["rounds"])
-        self.assertEqual(len(days[later_day]["rounds"]), bd.ROUNDS_PER_GAME)
-        self.assertEqual(days[later_day]["mode"], first[later_day]["mode"])
-        archived = {row[0] for row in self.read("archive.json")["items"]}
-        self.assertTrue(set(days[later_day]["rounds"]) <= archived)
-        if all(dropped not in game["rounds"] for game in days.values()):
-            self.assertNotIn(dropped, archived)
+        self.assertNotIn("U U0-0", {row[0] for row in self.read_reserve()["pages"]})
 
-    def test_reattributed_panel(self) -> None:
-        # Inducks réattribue des cases à un autre dessinateur, absent des neuf proposés.
+    def test_sudden_shrink_is_refused(self) -> None:
         self.run_pipeline()
-        first = self.read("daily.json")["days"]
-        archived = {row[0]: row for row in self.read("archive.json")["items"]}
-        today = first[TODAY.isoformat()]
-        later_day = (TODAY + dt.timedelta(days=3)).isoformat()
-        later = first[later_day]
-        moved = next(i for i in later["rounds"] if i not in today["rounds"])
-        stranger = sorted(set(self.read("artists.json")) - set(later["artists"]) - set(today["artists"]))[0]
-        make_archive(self.archive, reassigned={moved: stranger, today["rounds"][0]: stranger})
-        self.run_pipeline()
-        days = self.read("daily.json")["days"]
-        archive = {row[0]: row for row in self.read("archive.json")["items"]}
-        # Le défi du jour ne bouge pas, ni la réponse de ses cases.
-        self.assertEqual(days[TODAY.isoformat()], today)
-        for item_id in today["rounds"]:
-            self.assertEqual(archive[item_id], archived[item_id])
-        # Le défi à venir est refait, et chaque défi reste gagnable.
-        self.assertNotEqual(days[later_day], later)
-        for day, game in days.items():
-            answers = [archive[item_id][2] for item_id in game["rounds"]]
-            self.assertLessEqual(set(answers), set(game["artists"]), day)
-            self.assertEqual(len(set(answers)), len(answers), day)
+        meta = self.read("meta.json")
+        (self.out / "meta.json").write_text(json.dumps({**meta, "pages": 1000}), encoding="utf-8")
+        self.assertEqual(self.run_pipeline(), 1)
+        self.assertEqual(self.run_pipeline("--force"), 0)
+        # Le fichier d'avant décembre 2026 décrivait des modes de jeu : rien à comparer.
+        (self.out / "meta.json").write_text(json.dumps({"modes": [{"id": "tous", "artists": 900}]}), encoding="utf-8")
+        self.assertEqual(self.run_pipeline(), 0)
 
 
 class FilterTest(unittest.TestCase):
@@ -391,15 +332,6 @@ class FilterTest(unittest.TestCase):
             self.assertTrue(bd.GAME_ENTRY.search(text), text)
         for text in ("[pg;1]", "[comm-fr;Jeudi]", "[org.art:TeA]", ""):
             self.assertFalse(bd.GAME_ENTRY.search(text), text)
-
-    def test_sudden_shrink_is_refused(self) -> None:
-        meta = {"modes": [{"id": "tous", "artists": 300}, *({"id": f"m{i}", "artists": 20} for i in range(9))]}
-        tous = bd.Mode("tous", "", "", artists=[f"a{i}" for i in range(200)])
-        self.assertIn("Tous", bd.suspicious_drop(meta, {"tous": tous, **{f"m{i}": bd.Mode(f"m{i}", "", "") for i in range(9)}}))
-        tous.artists = [f"a{i}" for i in range(290)]
-        self.assertIsNone(bd.suspicious_drop(meta, {"tous": tous, **{f"m{i}": bd.Mode(f"m{i}", "", "") for i in range(9)}}))
-        self.assertIn("modes", bd.suspicious_drop(meta, {"tous": tous}))
-        self.assertIsNone(bd.suspicious_drop(None, {"tous": tous}))
 
     def test_missing_column_stops_the_build(self) -> None:
         stream = io.StringIO("storyversioncode^personcode^plotwritartink\nX^Y^a\n")

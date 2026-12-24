@@ -10,7 +10,6 @@ Usage :
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import sys
 from collections import defaultdict
 from pathlib import Path
@@ -69,13 +68,12 @@ def main(argv=None) -> int:
         rows = bd.to_int(row["rowsperpage"])
         return (bd.to_int(row["entirepages"]) or 0) >= 1 and (rows is None or rows >= 3)
 
-    # Les cases réellement retenues par build_data.py, après tous ses filtres
+    # Les planches réellement retenues par build_data.py, après tous ses filtres
     # (dont les dessins repris d'un autre : remakes, calques, jeux).
-    result = bd.build(data, dt.date.today())
-    modes = result.modes
+    result = bd.build(data)
     kept = defaultdict(int)
-    for artist in result.eligible.values():
-        kept[artist] += 1
+    for page in result.pages:
+        kept[page["artist"]] += 1
     ranking = sorted(kept, key=lambda a: -kept[a])
     rank_of = {code: i + 1 for i, code in enumerate(ranking)}
     aliases: dict[str, list[str]] = defaultdict(list)
@@ -111,19 +109,19 @@ def main(argv=None) -> int:
                 f"| {wanted} | {person.get('fullname', '?')} ({code}) | {person.get('nationalitycountrycode') or 'non renseignée'} "
                 f"| {len(mine)} | {len(planches)} | {len(seul)} | {len(scanned)} | {kept.get(code, 0)} |"
             )
-    lines += ["", "| Fiche Inducks | Autres noms | Rang (cases retenues) | Parutions dans le monde | Modes où il figure (rang) |", "|---|---|---|---|---|"]
+    lines += ["", "| Fiche Inducks | Autres noms | Rang (planches retenues) | Parutions dans le monde | Dans le jeu |", "|---|---|---|---|---|"]
     for wanted in args.names:
         key = bd.fold(wanted)
         for code in [c for c, names in names_of.items() if key in names]:
-            in_modes = [f"{m.id} ({m.artists.index(code) + 1}/{len(m.artists)})" for m in modes.values() if code in m.artists]
+            place = "grand nom" if code in result.known else "oui" if code in result.weights else "non"
             lines.append(
                 f"| {persons.get(code, {}).get('fullname', '?')} ({code}) | {', '.join(aliases.get(code, [])) or '-'} "
-                f"| {rank_of.get(code, '-')} sur {len(ranking)} | {result.fame.get(code, 0)} | {', '.join(in_modes) or 'aucun'} |"
+                f"| {rank_of.get(code, '-')} sur {len(ranking)} | {result.fame.get(code, 0)} | {place} |"
             )
     counts = sorted(kept.values(), reverse=True)
     lines += [
         "",
-        f"Dessinateurs avec au moins {bd.MIN_ITEMS_PER_ARTIST} cases retenues : {sum(n >= bd.MIN_ITEMS_PER_ARTIST for n in counts)} ; "
+        f"Dessinateurs avec au moins {bd.MIN_PAGES_PER_ARTIST} planches retenues : {sum(n >= bd.MIN_PAGES_PER_ARTIST for n in counts)} ; "
         f"au moins {bd.OPEN_THRESHOLD} : {sum(n >= bd.OPEN_THRESHOLD for n in counts)} ; "
         f"au moins 100 : {sum(n >= 100 for n in counts)}. Le 60e en a {counts[59] if len(counts) >= 60 else '-'}.",
     ]

@@ -1,74 +1,59 @@
-// Les trois petits jeux de l'édition du jour, et leurs parties sans fin :
-//   odd    L'intrus : quatre planches, trois du même dessinateur ;
-//   line   Avant, après : ranger des planches de la plus ancienne à la plus récente ;
-//   title  Le bon titre : une planche, quatre titres.
+// Les quatre jeux de l'édition du jour, et leurs parties sans fin :
+//   odd     L'intrus : quatre planches, trois du même dessinateur ;
+//   line    Avant, après : ranger des planches de la plus ancienne à la plus récente ;
+//   title   Le bon titre : une planche, quatre titres ;
+//   artist  Qui a dessiné ? : une planche, quatre grands noms.
 //
-// Aucun ne demande de connaître les dessinateurs. Ce fichier ne touche ni au DOM ni au réseau :
-// l'appli s'en sert pour les parties sans fin, et scripts/build-edition.mjs pour écrire à
-// l'avance les éditions du jour (public/data/edition), qui ne changent plus ensuite.
+// Ce fichier ne touche ni au DOM ni au réseau : l'appli s'en sert pour les parties sans fin, et
+// scripts/build-games.mjs pour écrire à l'avance les éditions du jour (public/data/edition), qui
+// ne changent plus ensuite, et les réserves des parties sans fin (public/data/endless).
 
-import type { ItemRow } from "./data.svelte";
 import { pick, shuffle, weightedSample, type Rng } from "./rng.ts";
 
-export type MiniId = "odd" | "line" | "title";
-export const MINIS: MiniId[] = ["odd", "line", "title"];
+export type GameId = "odd" | "line" | "title" | "artist";
+export const GAME_IDS: GameId[] = ["odd", "line", "title", "artist"];
 
-export interface OddRound { items: ItemRow[]; odd: number }
+// [histoire, dessinateur, image, année de l'histoire]
+export type Row = [string, string, string, number];
+// La même planche dans la réserve : [… , année du numéro scanné, pays du numéro, univers].
+export type ReserveRow = [string, string, string, number, number | null, string, string];
+
+export interface OddRound { items: Row[]; odd: number }
 // Un titre proposé : [histoire, titre dans la langue du joueur].
 export type TitleOption = [string, string];
-export interface TitleRound { item: ItemRow; options: TitleOption[]; answer: number }
+export interface TitleRound { item: Row; options: TitleOption[]; answer: number }
+// faces : une autre planche de chacun des noms proposés, pour comparer les traits après une erreur.
+export interface ArtistRound { item: Row; options: string[]; answer: number; faces: Row[] }
 
 export interface Edition {
-  v: 1;
+  v: 2;
   day: string;
   // La planche du jour, imprimée une encre à la fois.
-  poster: ItemRow;
+  poster: Row;
   odd: OddRound[];
   // La première est posée d'avance ; les autres se rangent une à une.
-  line: ItemRow[];
-  // Par langue : un titre traduit n'existe pas partout, et un jeu de mots ne se traduit pas.
+  line: Row[];
+  // Par langue : les planches sont dans la langue du joueur.
   title: Record<string, TitleRound[]>;
+  artist: ArtistRound[];
+  // Titre des histoires de l'édition, par langue.
+  titles: Record<string, Record<string, string>>;
   // Noms des dessinateurs de l'édition : un code retiré d'Inducks reste lisible ici.
-  names?: Record<string, string>;
+  names: Record<string, string>;
 }
 
-export const ODD_ROUNDS = 5;
-export const TITLE_ROUNDS = 5;
-// Une planche posée d'avance, six à ranger.
-export const LINE_CARDS = 7;
+// Manches d'une édition. Avant, après : une planche posée d'avance, six à ranger.
+export const ROUNDS: Record<GameId, number> = { odd: 5, line: 6, title: 5, artist: 5 };
 export const LIVES = 3;
 
-// Colonnes d'une case (voir toItem).
-const STORY = 1;
-const ARTIST = 2;
-const IMAGE = 3;
-const FR = 4;
-const ORIGINAL = 5;
-const YEAR = 6;
+const STORY = 0;
+const ARTIST = 1;
+const YEAR = 3;
+const PRINTED = 4;
+const COUNTRY = 5;
+const WORLD = 6;
 
-export interface Pool {
-  items: ItemRow[];
-  byArtist: Map<string, ItemRow[]>;
-  // Notoriété des dessinateurs : les plus connus sortent plus souvent.
-  weights: Map<string, number>;
-}
-
-export function makePool(items: ItemRow[], weights: Map<string, number>, used: ReadonlySet<string> = new Set()): Pool {
-  const kept = items.filter((row) => row[YEAR] && !used.has(row[STORY]));
-  const byArtist = new Map<string, ItemRow[]>();
-  for (const row of kept) {
-    const list = byArtist.get(row[ARTIST]);
-    if (list) list.push(row);
-    else byArtist.set(row[ARTIST], [row]);
-  }
-  return { items: kept, byArtist, weights };
-}
-
-// Pays du scan, d'après le nom du fichier (« fr_pm_0417p010_001.jpg »). La langue des bulles
-// trahirait l'intrus : les quatre planches viennent toujours du même pays.
-export const scanCountry = (row: ItemRow): string => /\/([a-z]{2})_[^/]*$/.exec(row[IMAGE])?.[1] ?? "";
-
-const year = (row: ItemRow): number => row[YEAR] ?? 0;
+export const toRow = (row: Row | ReserveRow): Row => [row[STORY], row[ARTIST], row[2], row[YEAR]];
 
 function tryMany<T>(times: number, make: () => T | null): T | null {
   for (let i = 0; i < times; i += 1) {
@@ -78,44 +63,74 @@ function tryMany<T>(times: number, make: () => T | null): T | null {
   return null;
 }
 
+function groupBy<T, K>(list: Iterable<T>, key: (item: T) => K): Map<K, T[]> {
+  const map = new Map<K, T[]>();
+  for (const item of list) {
+    const k = key(item);
+    const known = map.get(k);
+    if (known) known.push(item);
+    else map.set(k, [item]);
+  }
+  return map;
+}
+
+export const byArtist = <R extends Row | ReserveRow>(rows: Iterable<R>): Map<string, R[]> => groupBy(rows, (row) => row[ARTIST]);
+
 // ------------------------------------------------------------------ L'intrus
 
-// level 0 : époques éloignées, l'œil suffit. level 1 : même époque, il faut regarder le trait.
-export function oddRound(pool: Pool, rnd: Rng, level: 0 | 1, avoid: ReadonlySet<string> = new Set()): OddRound | null {
-  const artists = [...pool.byArtist.keys()];
-  const weights = artists.map((code) => pool.weights.get(code) ?? 1);
-  return tryMany(400, () => {
-    const [main, other] = weightedSample(artists, weights, 2, rnd);
-    if (avoid.has(main) || avoid.has(other)) return null;
-    const first = pick(pool.byArtist.get(main)!, rnd);
-    const country = scanCountry(first);
-    if (!country) return null;
-    // Trois planches du même dessinateur, de la même période : un style évolue en trente ans.
-    const same = pool.byArtist.get(main)!.filter((row) => scanCountry(row) === country && Math.abs(year(row) - year(first)) <= 8);
-    const trio = distinct(shuffle(same, rnd)).slice(0, 3);
+export interface OddPool {
+  pages: Map<string, ReserveRow[]>;
+  // Notoriété : les plus publiés sortent plus souvent.
+  weights: Map<string, number>;
+  // Pays de chaque dessinateur.
+  countries: Map<string, string>;
+  known: Set<string>;
+}
+
+// Écart le plus grand entre les quatre histoires, et entre les quatre numéros scannés : sans
+// quoi l'intrus se trouverait à l'âge du papier, sans regarder le trait.
+export const ODD_YEARS = 8;
+export const ODD_PRINTED = 6;
+const spread = (values: number[]): number => Math.max(...values) - Math.min(...values);
+
+// easy : deux grands noms de pays différents, donc de deux écoles. Sinon, deux dessinateurs du
+// même pays : il faut regarder de près.
+export function oddRound(pool: OddPool, rnd: Rng, easy: boolean, avoid: ReadonlySet<string> = new Set(), used: ReadonlySet<string> = new Set()): OddRound | null {
+  const codes = [...pool.pages.keys()].filter((code) => !avoid.has(code) && (!easy || pool.known.has(code)));
+  const weights = codes.map((code) => (easy ? 1 : (pool.weights.get(code) ?? 1)));
+  const home = (code: string) => pool.countries.get(code) ?? "";
+  return tryMany(600, () => {
+    const [main] = weightedSample(codes, weights, 1, rnd);
+    if (!main || !home(main)) return null;
+    const rivals = codes.filter((code) => code !== main && home(code) && (home(code) === home(main)) !== easy);
+    const [other] = weightedSample(rivals, rivals.map((code) => (easy ? 1 : (pool.weights.get(code) ?? 1))), 1, rnd);
+    if (!other) return null;
+    const first = pick(pool.pages.get(main)!, rnd);
+    // Même pays de parution (la langue des bulles trahirait l'intrus), même univers, même époque.
+    const near = (row: ReserveRow) =>
+      !used.has(row[STORY]) && row[PRINTED] !== null && row[COUNTRY] === first[COUNTRY] && row[WORLD] === first[WORLD] &&
+      Math.abs(row[YEAR] - first[YEAR]) <= ODD_YEARS && Math.abs(row[PRINTED] - first[PRINTED]!) <= ODD_PRINTED;
+    if (first[PRINTED] === null || !first[COUNTRY] || used.has(first[STORY]) || first[WORLD].length !== 1) return null;
+    const trio = [first, ...shuffle(pool.pages.get(main)!.filter((row) => row !== first && near(row)), rnd).slice(0, 2)];
     if (trio.length < 3) return null;
-    const gap = (row: ItemRow) => Math.min(...trio.map((x) => Math.abs(year(x) - year(row))));
-    const strangers = pool.byArtist.get(other)!.filter((row) => scanCountry(row) === country && (level ? gap(row) <= 5 : gap(row) >= 18));
+    const strangers = pool.pages.get(other)!.filter(near);
     if (!strangers.length) return null;
     const stranger = pick(strangers, rnd);
-    if (trio.some((row) => row[STORY] === stranger[STORY])) return null;
-    const items = shuffle([...trio, stranger], rnd);
-    return { items, odd: items.indexOf(stranger) };
+    const items = [...trio, stranger];
+    if (new Set(items.map((row) => row[STORY])).size < 4) return null;
+    if (spread(items.map((row) => row[YEAR])) > ODD_YEARS || spread(items.map((row) => row[PRINTED]!)) > ODD_PRINTED) return null;
+    const order = shuffle(items, rnd);
+    return { items: order.map(toRow), odd: order.indexOf(stranger) };
   });
 }
 
-// Une seule planche par histoire.
-function distinct(rows: ItemRow[]): ItemRow[] {
-  const seen = new Set<string>();
-  return rows.filter((row) => !seen.has(row[STORY]) && seen.add(row[STORY]));
-}
-
-export function oddGame(pool: Pool, rnd: Rng, rounds = ODD_ROUNDS): OddRound[] {
+// Deux manches faciles, puis des manches serrées ; aucun dessinateur ne revient.
+export function oddGame(pool: OddPool, rnd: Rng, used: ReadonlySet<string> = new Set()): OddRound[] {
   const made: OddRound[] = [];
   const avoid = new Set<string>();
-  for (let i = 0; i < rounds; i += 1) {
-    const round = oddRound(pool, rnd, i < 2 ? 0 : 1, avoid) ?? oddRound(pool, rnd, 0, avoid);
-    if (!round) continue;
+  for (let i = 0; i < ROUNDS.odd; i += 1) {
+    const round = oddRound(pool, rnd, i < 2, avoid, used);
+    if (!round) break;
     made.push(round);
     for (const row of round.items) avoid.add(row[ARTIST]);
   }
@@ -124,31 +139,42 @@ export function oddGame(pool: Pool, rnd: Rng, rounds = ODD_ROUNDS): OddRound[] {
 
 // ------------------------------------------------------------------ Avant, après
 
+// Une planche n'entre dans ce jeu que si le numéro scanné date de l'histoire, à trois ans près.
+// Une vieille histoire réimprimée en 2010 a l'air de 2010 : le joueur qui regarde bien aurait tort.
+export const LINE_PRINTED = 3;
+export const datedPage = (row: ReserveRow): boolean => row[PRINTED] !== null && Math.abs(row[PRINTED] - row[YEAR]) <= LINE_PRINTED;
+
+export type LinePool = Map<number, Row[]>;
+// Par décennie : sinon les années 1990 et 2000, bien plus fournies, sortiraient presque à chaque fois.
+export const decades = (rows: Iterable<Row | ReserveRow>): LinePool => {
+  const map = new Map<number, Row[]>();
+  for (const [decade, list] of groupBy(rows, (row) => 10 * Math.floor(row[YEAR] / 10))) map.set(decade, list.map(toRow));
+  return map;
+};
+
 // Une planche dont l'année est à au moins `gap` ans de toutes celles déjà posées.
-export function lineCard(pool: Pool, placed: ItemRow[], rnd: Rng, gap: number): ItemRow | null {
+export function lineCard(pool: LinePool, placed: Row[], rnd: Rng, gap: number, used: ReadonlySet<string> = new Set()): Row | null {
   const stories = new Set(placed.map((row) => row[STORY]));
+  const keys = [...pool.keys()].sort((a, b) => a - b);
+  if (!keys.length) return null;
   for (let g = gap; g >= 1; g -= 1) {
     const row = tryMany(300, () => {
-      // Une décennie d'abord, puis une planche : sinon les années 1990 et 2000, bien plus
-      // fournies, sortiraient presque à chaque fois.
-      const decade = 1930 + 10 * Math.floor(rnd() * 10);
-      const near = pool.items.filter((x) => year(x) >= decade && year(x) < decade + 10);
-      if (!near.length) return null;
-      const candidate = pick(near, rnd);
-      if (stories.has(candidate[STORY])) return null;
-      return placed.every((x) => Math.abs(year(x) - year(candidate)) >= g) ? candidate : null;
+      const candidate = pick(pool.get(pick(keys, rnd))!, rnd);
+      if (stories.has(candidate[STORY]) || used.has(candidate[STORY])) return null;
+      return placed.every((x) => Math.abs(x[YEAR] - candidate[YEAR]) >= g) ? candidate : null;
     });
     if (row) return row;
   }
   return null;
 }
 
-export function lineGame(pool: Pool, rnd: Rng, cards = LINE_CARDS): ItemRow[] {
-  const middle = pool.items.filter((row) => year(row) >= 1965 && year(row) <= 1995);
-  const placed: ItemRow[] = [pick(middle.length ? middle : pool.items, rnd)];
+export function lineGame(pool: LinePool, rnd: Rng, cards = 1 + ROUNDS.line, used: ReadonlySet<string> = new Set()): Row[] {
+  const middle = [...pool.values()].flat().filter((row) => row[YEAR] >= 1965 && row[YEAR] <= 1995 && !used.has(row[STORY]));
+  if (!middle.length) return [];
+  const placed: Row[] = [pick(middle, rnd)];
   while (placed.length < cards) {
     // Les premières planches sont bien espacées, les dernières se serrent.
-    const next = lineCard(pool, placed, rnd, Math.max(4, 15 - 3 * placed.length));
+    const next = lineCard(pool, placed, rnd, Math.max(4, 15 - 3 * placed.length), used);
     if (!next) break;
     placed.push(next);
   }
@@ -183,55 +209,86 @@ export function goodTitle(text: string): boolean {
 // Un titre qui nomme le héros donnerait la réponse d'un coup d'œil (« Dingo cosmonaute ») : on
 // écarte les noms des héros, dans toutes les langues du jeu.
 const HEROES =
-  /\b(?:donald|donalda|duck|ducks|ducktales|ankka|anka|and|ente|eend|picsou|scrooge|mcduck|paperon\p{L}*|dagobert\p{L}*|joakim|skrue|roope|patinhas|gilito|mcpato|mickey|mick|mouse|topolin\p{L}*|mikki|mikke|musse|micky|raton|mouse|minnie|minni|mimmi|dingo|goofy|goof|pippo|fedtmule|langbein|hessu|langben|pateta|pluto|daisy|paperin\p{L}*|margarida|iines|kajsa|katrien|riri|fifi|loulou|huey|dewey|louie|qui quo|rip rap|rup|ole dole|knatt\p{L}*|kwik|kwek|tupu|hupu|lupu|huguinho|zezinho|gontran|gladstone|gastone|gustav|anton|hannu|lukas|guus|gastao|trouvetou|geo|gyro|archimede|dusentrieb|gearlos|petter|peloton|jocke|wortel|pardal|fantomi\p{L}*|phantomias|superpato|fantonald|stalanden|taikaviitta|popop|fethry|paperoga|dussel|peninha|rapetou|beagle|bassott\p{L}*|panzerknacker|bjorn|gjengen|karhukopla|metralhas?|zware|tick|amelia|magica|gundel|patalojika|hexia|milla|hibulaire|gambadilegno|pete|karlo|sorteper|mustakaapu|boris|clarabelle|clarabella|horace|orazio|nonna|grandma|bedstemor|farmor|mummo|castors|woodchucks?|gripsou|glomgold|cuordipietra|flairsou|rockerduck|beta|iota|fantome noir|macchia nera|blot|super dingo|genius|dagmar|pierrot|indiana)\b/iu;
+  /\b(?:donald|donalda|duck|ducks|ducktales|ankka|anka|and|ente|eend|picsou|scrooge|mcduck|paperon\p{L}*|dagobert\p{L}*|joakim|skrue|roope|patinhas|gilito|mcpato|mickey|mick|mouse|topolin\p{L}*|mikki|mikke|musse|micky|raton|mouse|minnie|minni|mimmi|dingo|goofy|goof|pippo|fedtmule|langbein|hessu|langben|pateta|pluto|daisy|paperin\p{L}*|margarida|iines|kajsa|katrien|riri|fifi|loulou|huey|dewey|louie|qui quo|rip rap|rup|ole dole|knatt\p{L}*|kwik|kwek|tupu|hupu|lupu|huguinho|zezinho|gontran|gladstone|gastone|gustav|anton|hannu|lukas|guus|gastao|trouvetou|geo|gyro|archimede|dusentrieb|gearlos|petter|peloton|jocke|wortel|pardal|fantomi\p{L}*|phantomias|superpato|fantonald|stalanden|taikaviitta|popop|fethry|paperoga|dussel|peninha|rapetou|beagle|bassott\p{L}*|panzerknacker|bjorn|gjengen|karhukopla|metralhas?|zware|tick|amelia|magica|gundel|patalojika|hexia|milla|hibulaire|gambadilegno|pete|karlo|sorteper|mustakaapu|boris|clarabelle|clarabella|paperica|tip (?:(?:e|&) )?tap|horace|orazio|nonna|grandma|bedstemor|farmor|mummo|castors|woodchucks?|gripsou|glomgold|cuordipietra|flairsou|rockerduck|beta|iota|fantome noir|macchia nera|blot|super dingo|genius|dagmar|pierrot|indiana)\b/iu;
 
 export function namesHero(text: string): boolean {
   return HEROES.test(text.normalize("NFD").replace(/\p{M}+/gu, "").replace(/[-’']/g, " "));
 }
 
-// Le titre français d'une case, vide si l'histoire n'en a pas (le champ contient alors le titre
-// original, dans une autre langue).
-export const frenchTitle = (row: ItemRow): string => (row[ORIGINAL] || /^(?:fr\/|F )/.test(row[STORY]) ? row[FR] : "");
+// Une planche dans la langue du joueur, et le titre imprimé dans ce numéro-là.
+export interface TitlePage { row: Row; title: string }
+export const playable = (title: string): boolean => goodTitle(title) && !namesHero(title);
 
-// Le titre d'une case s'il peut se jouer dans cette langue, sinon vide.
-export function playableTitle(row: ItemRow, lang: string, translated: Record<string, string> | Map<string, string>): string {
-  const text = lang === "fr" ? frenchTitle(row) : ((translated instanceof Map ? translated.get(row[STORY]) : translated[row[STORY]]) ?? "");
-  return goodTitle(text) && !namesHero(text) ? text : "";
-}
-
-// titleOf : le titre affiché au joueur, vide si la case ne se joue pas dans sa langue.
-// avoid : histoires déjà passées dans la partie. used : réponses d'une partie récente (elles
-// peuvent encore servir de mauvais titres).
-export function titleRound(pool: Pool, rnd: Rng, titleOf: (row: ItemRow) => string, avoid: ReadonlySet<string> = new Set(), used: ReadonlySet<string> = new Set()): TitleRound | null {
+// used : histoires montrées depuis peu, à ne pas reposer. answers : bonnes réponses récentes, qui
+// feraient de mauvais titres trop faciles à écarter.
+export function titleRound(pool: TitlePage[], rnd: Rng, used: ReadonlySet<string> = new Set(), answers: ReadonlySet<string> = new Set()): TitleRound | null {
+  if (!pool.length) return null;
   return tryMany(400, () => {
-    const item = pick(pool.items, rnd);
-    const title = titleOf(item);
-    if (!title || avoid.has(item[STORY]) || used.has(item[STORY])) return null;
-    const options: ItemRow[] = [item];
-    const taken = new Set(words(title));
+    const page = pick(pool, rnd);
+    if (used.has(page.row[STORY])) return null;
+    const options: TitlePage[] = [page];
+    const taken = new Set(words(page.title));
     for (let i = 0; i < 80 && options.length < 4; i += 1) {
-      const other = pick(pool.items, rnd);
-      const text = titleOf(other);
-      if (!text || avoid.has(other[STORY]) || options.some((x) => x[STORY] === other[STORY])) continue;
+      const other = pick(pool, rnd);
+      if (answers.has(other.row[STORY]) || options.some((x) => x.row[STORY] === other.row[STORY] || x.title === other.title)) continue;
       // Même époque, et aucun mot en commun : deux titres jumeaux seraient injustes.
-      if (Math.abs(year(other) - year(item)) > 20 || words(text).some((w) => taken.has(w))) continue;
-      for (const w of words(text)) taken.add(w);
+      if (Math.abs(other.row[YEAR] - page.row[YEAR]) > 20 || words(other.title).some((w) => taken.has(w))) continue;
+      for (const w of words(other.title)) taken.add(w);
       options.push(other);
     }
     if (options.length < 4) return null;
     const order = shuffle(options, rnd);
-    return { item, options: order.map((x): TitleOption => [x[STORY], titleOf(x)]), answer: order.indexOf(item) };
+    return { item: page.row, options: order.map((x): TitleOption => [x.row[STORY], x.title]), answer: order.indexOf(page) };
   });
 }
 
-export function titleGame(pool: Pool, rnd: Rng, titleOf: (row: ItemRow) => string, rounds = TITLE_ROUNDS, used: ReadonlySet<string> = new Set()): TitleRound[] {
+export function titleGame(pool: TitlePage[], rnd: Rng, used: ReadonlySet<string> = new Set(), answers: ReadonlySet<string> = new Set()): TitleRound[] {
   const made: TitleRound[] = [];
-  const avoid = new Set<string>();
-  while (made.length < rounds) {
-    const round = titleRound(pool, rnd, titleOf, avoid, used);
+  const mine = new Set(used);
+  // Un titre déjà proposé ne revient pas dans la même partie.
+  const said = new Set(answers);
+  while (made.length < ROUNDS.title) {
+    const round = titleRound(pool, rnd, mine, said);
     if (!round) break;
     made.push(round);
-    for (const option of round.options) avoid.add(option[0]);
+    for (const [story] of round.options) mine.add(story), said.add(story);
+  }
+  return made;
+}
+
+// ------------------------------------------------------------------ Qui a dessiné ?
+
+// pages : par dessinateur, au moins deux planches chacun (une à trouver, une à comparer).
+// close : les quatre noms sont de la même époque ; sinon, le papier suffit parfois à trancher.
+export function artistRound(pages: Map<string, Row[]>, names: string[], rnd: Rng, close: boolean, avoid: ReadonlySet<string> = new Set(), used: ReadonlySet<string> = new Set()): ArtistRound | null {
+  const codes = names.filter((code) => (pages.get(code)?.length ?? 0) >= 2);
+  const era = (code: string): number => {
+    const years = pages.get(code)!.map((row) => row[YEAR]).sort((a, b) => a - b);
+    return years[Math.floor(years.length / 2)];
+  };
+  return tryMany(200, () => {
+    const right = pick(codes, rnd);
+    if (!right || avoid.has(right)) return null;
+    const item = pick(pages.get(right)!, rnd);
+    if (used.has(item[STORY])) return null;
+    const others = shuffle(codes.filter((code) => code !== right), rnd);
+    // Les plus proches dans le temps d'abord, prises dans une douzaine de noms.
+    const wrong = close ? others.map((code) => ({ code, gap: Math.abs(era(code) - item[YEAR]) })).sort((a, b) => a.gap - b.gap).slice(0, 12).map((x) => x.code) : others;
+    const options = shuffle([right, ...shuffle(wrong, rnd).slice(0, 3)], rnd);
+    if (options.length < 4) return null;
+    const faces = options.map((code) => pick(pages.get(code)!.filter((row) => row[STORY] !== item[STORY]), rnd));
+    return { item: toRow(item), options, answer: options.indexOf(right), faces: faces.map(toRow) };
+  });
+}
+
+export function artistGame(pages: Map<string, Row[]>, names: string[], rnd: Rng, avoid: ReadonlySet<string> = new Set(), used: ReadonlySet<string> = new Set()): ArtistRound[] {
+  const made: ArtistRound[] = [];
+  const answers = new Set(avoid);
+  for (let i = 0; i < ROUNDS.artist; i += 1) {
+    const round = artistRound(pages, names, rnd, i >= 2, answers, used);
+    if (!round) break;
+    made.push(round);
+    answers.add(round.options[round.answer]);
   }
   return made;
 }

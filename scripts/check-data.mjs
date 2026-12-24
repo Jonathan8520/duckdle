@@ -1,86 +1,73 @@
-// Vérifications rapides avant déploiement : JSON valides, cohérence entre les modes, les
-// dessinateurs et les défis du jour, traductions complètes et clés utilisées présentes.
+// Vérifications rapides avant déploiement : données complètes et cohérentes, une édition par jour,
+// traductions complètes, et aucun texte manquant ou inutile.
 import { existsSync, readFileSync, readdirSync, statSync } from "node:fs";
 import { join, relative } from "node:path";
 import { fileURLToPath } from "node:url";
+import { GAME_IDS, ROUNDS } from "../src/lib/minis.ts";
+import { FIRST_EDITION } from "../src/lib/first.ts";
 
 const root = fileURLToPath(new URL("../", import.meta.url));
-const site = join(root, "public");
+const data = join(root, "public/data");
 const problems = [];
-const read = (path) => JSON.parse(readFileSync(join(site, path), "utf8"));
+const read = (path) => JSON.parse(readFileSync(join(data, path), "utf8"));
 const readSrc = (path) => JSON.parse(readFileSync(join(root, "src", path), "utf8"));
+const langs = [...readFileSync(join(root, "src/lib/i18n.svelte.ts"), "utf8").matchAll(/code: "([a-z]+)"/g)].map((m) => m[1]);
 
-if (!existsSync(join(site, "data/meta.json"))) {
-  console.log("Pas encore de données : le site affichera un message d'attente.");
-} else {
-  const meta = read("data/meta.json");
-  const artists = read("data/artists.json");
-  for (const mode of meta.modes) {
-    const data = read(`data/mode-${mode.id}.json`);
-    if (data.artists.length < meta.artistsPerGame) {
-      problems.push(`Mode ${mode.id} : ${data.artists.length} dessinateurs seulement`);
-    }
-    if (data.weights && data.weights.length !== data.artists.length) {
-      problems.push(`Mode ${mode.id} : ${data.weights.length} poids pour ${data.artists.length} dessinateurs`);
-    }
-    for (const code of data.artists) {
-      if (!artists[code]) problems.push(`Mode ${mode.id} : dessinateur inconnu ${code}`);
-    }
-    for (const row of data.items) {
-      if (!data.artists.includes(row[2])) problems.push(`Mode ${mode.id} : case orpheline ${row[0]}`);
-      if (!/^https:\/\//.test(row[3])) problems.push(`Mode ${mode.id} : image invalide ${row[3]}`);
-    }
-    console.log(`Mode ${mode.id} : ${data.artists.length} dessinateurs, ${data.items.length} cases`);
-  }
-  const hasDaily = existsSync(join(site, "data/daily.json"));
-  const daily = hasDaily ? read("data/daily.json") : { days: {} };
-  const archive = hasDaily ? read("data/archive.json") : { items: [] };
-  const artistOf = new Map(archive.items.map((row) => [row[0], row[2]]));
-  for (const [day, game] of Object.entries(daily.days)) {
-    if (new Set(game.artists).size !== meta.artistsPerGame || game.rounds.length !== meta.rounds) {
-      problems.push(`Défi du ${day} : ${game.artists.length} dessinateurs et ${game.rounds.length} cases`);
-    }
-    // Chaque case doit pouvoir être trouvée : son dessinateur est parmi les neuf proposés,
-    // et chacun n'est la réponse qu'une fois.
-    const answers = game.rounds.map((id) => artistOf.get(id));
-    game.rounds.forEach((id, i) => {
-      if (!artistOf.has(id)) problems.push(`Défi du ${day} : case ${id} absente de l'archive`);
-      else if (!game.artists.includes(answers[i])) problems.push(`Défi du ${day} : case ${id} de ${answers[i]}, absent des dessinateurs proposés`);
-    });
-    if (new Set(answers).size !== answers.length) problems.push(`Défi du ${day} : deux cases du même dessinateur`);
-    for (const code of game.artists) {
-      if (!artists[code] && !archive.artists?.[code]) problems.push(`Défi du ${day} : dessinateur ${code} inconnu`);
-    }
-  }
-  console.log(`Défis du jour : ${Object.keys(daily.days).length} jours`);
+// Une planche : [histoire, dessinateur, image, année].
+const pageOk = (row) => row.length === 4 && row[0] && row[1] && /^https:\/\//.test(row[2]) && Number.isInteger(row[3]);
+const distinct = (list) => new Set(list).size === list.length;
 
-  // Éditions : les trois petits jeux de chaque jour, complets et justes.
-  const editions = existsSync(join(site, "data/edition")) ? readdirSync(join(site, "data/edition")).sort() : [];
-  const known = (code) => artists[code] || archive.artists?.[code];
-  for (const file of editions) {
-    const edition = read(`data/edition/${file}`);
-    const wrong = (text) => problems.push(`Édition ${file} : ${text}`);
-    if (`${edition.day}.json` !== file) wrong("jour différent du nom du fichier");
-    if (!daily.days[edition.day]) wrong("aucun grand défi ce jour-là");
-    if (edition.odd.length !== 5 || edition.line.length !== 7) wrong("jeu incomplet");
-    for (const round of edition.odd) {
-      const others = new Set(round.items.filter((_, i) => i !== round.odd).map((row) => row[2]));
-      if (round.items.length !== 4 || others.size !== 1 || others.has(round.items[round.odd]?.[2])) wrong("intrus mal formé");
-    }
-    if (new Set(edition.line.map((row) => row[6])).size !== edition.line.length || edition.line.some((row) => !row[6])) wrong("frise sans année ou avec deux années égales");
-    for (const [lang, rounds] of Object.entries(edition.title)) {
-      if (rounds.length !== 5) wrong(`titres incomplets en ${lang}`);
-      for (const round of rounds) if (round.options[round.answer]?.[0] !== round.item[1] || new Set(round.options.map((o) => o[1])).size !== 4) wrong(`titre mal formé en ${lang}`);
-    }
-    for (const row of [edition.poster, ...edition.odd.flatMap((r) => r.items), ...edition.line, ...Object.values(edition.title).flat().map((r) => r.item)]) if (!edition.names?.[row[2]] && !known(row[2])) wrong(`dessinateur inconnu ${row[2]}`);
-  }
-  // Chaque jour du calendrier à venir a son édition.
-  if (editions.length) {
-    const first = editions[0].slice(0, 10);
-    for (const day of Object.keys(daily.days)) if (day >= first && !editions.includes(`${day}.json`)) problems.push(`Pas d'édition le ${day}`);
-  }
-  console.log(`Éditions du jour : ${editions.length}`);
+const artists = read("artists.json");
+const gallery = read("pages.json");
+if (gallery.known < 25) problems.push(`Grands noms : ${gallery.known} seulement`);
+for (const [code, rows] of gallery.artists) {
+  if (!artists[code]) problems.push(`Dessinateur sans fiche : ${code}`);
+  if (rows.length < 2) problems.push(`Dessinateur sans planche à comparer : ${code}`);
 }
+console.log(`Dessinateurs : ${gallery.artists.length}, dont ${gallery.known} grands noms`);
+
+const oddOk = ({ items, odd }) => {
+  const others = items.filter((_, i) => i !== odd).map((row) => row[1]);
+  return items.length === 4 && items.every(pageOk) && new Set(others).size === 1 && items[odd] && items[odd][1] !== others[0] && distinct(items.map((row) => row[0]));
+};
+const endless = read("endless/odd.json");
+for (const level of ["easy", "hard"]) {
+  if (endless[level].length < 50) problems.push(`L'intrus sans fin (${level}) : ${endless[level].length} manches seulement`);
+  if (!endless[level].every(oddOk)) problems.push(`L'intrus sans fin (${level}) : manche mal formée`);
+}
+if (!read("endless/line.json").every(pageOk)) problems.push("Avant, après sans fin : planche mal formée");
+for (const lang of langs) {
+  if (read(`endless/title-${lang}.json`).length < 200) problems.push(`Le bon titre sans fin : trop peu de planches en ${lang}`);
+  if (!existsSync(join(data, `titles/${lang}.json`))) problems.push(`Titres manquants en ${lang}`);
+}
+
+// Éditions : une par jour depuis la première, sans trou, complètes et justes.
+const editions = readdirSync(join(data, "edition")).sort();
+let expected = FIRST_EDITION;
+for (const file of editions) {
+  const edition = read(`edition/${file}`);
+  const wrong = (text) => problems.push(`Édition ${file} : ${text}`);
+  if (file !== `${expected}.json` || edition.day !== expected) wrong(`attendue le ${expected}`);
+  const next = new Date(`${expected}T12:00:00Z`);
+  next.setUTCDate(next.getUTCDate() + 1);
+  expected = next.toISOString().slice(0, 10);
+
+  if (edition.odd.length !== ROUNDS.odd || !edition.odd.every(oddOk)) wrong("L'intrus mal formé");
+  if (edition.line.length !== 1 + ROUNDS.line || !edition.line.every(pageOk) || !distinct(edition.line.map((row) => row[3]))) wrong("Avant, après mal formé");
+  if (edition.artist.length !== ROUNDS.artist) wrong("Qui a dessiné ? incomplet");
+  for (const { item, options, answer, faces } of edition.artist) {
+    if (!pageOk(item) || options.length !== 4 || !distinct(options) || options[answer] !== item[1] || faces.some((row, i) => !pageOk(row) || row[1] !== options[i])) wrong("Qui a dessiné ? mal formé");
+    for (const code of options) if (!edition.names[code]) wrong(`dessinateur sans nom ${code}`);
+  }
+  for (const lang of langs) {
+    const rounds = edition.title[lang] ?? [];
+    if (rounds.length !== ROUNDS.title) wrong(`Le bon titre incomplet en ${lang}`);
+    for (const { item, options, answer } of rounds) if (!pageOk(item) || options[answer]?.[0] !== item[0] || options.length !== 4 || !distinct(options.map((o) => o[1]))) wrong(`Le bon titre mal formé en ${lang}`);
+    if (!edition.titles[lang]?.[edition.poster[0]]) wrong(`planche du jour sans titre en ${lang}`);
+  }
+  for (const row of [edition.poster, ...edition.odd.flatMap((r) => r.items), ...edition.line, ...Object.values(edition.title).flat().map((r) => r.item)]) if (!edition.names[row[1]]) wrong(`dessinateur sans nom ${row[1]}`);
+}
+console.log(`Éditions du jour : ${editions.length}, jusqu'au ${editions.at(-1)?.slice(0, 10)}`);
 
 // Traductions : mêmes clés et mêmes variables que le français, et aucune clé utilisée
 // dans le code qui manquerait au dictionnaire source.
@@ -88,7 +75,6 @@ const placeholders = (message) => {
   const texts = typeof message === "object" ? Object.values(message) : [message];
   return new Set(texts.flatMap((text) => [...String(text).matchAll(/\{(\w+)\}/g)].map((m) => m[1])));
 };
-const langs = [...readFileSync(join(root, "src/lib/i18n.svelte.ts"), "utf8").matchAll(/code: "([a-z]+)"/g)].map((m) => m[1]);
 const fr = readSrc("i18n/fr.json");
 for (const code of langs) {
   const path = `i18n/${code}.json`;
@@ -116,15 +102,21 @@ const walk = (dir) =>
     const path = join(dir, name);
     return statSync(path).isDirectory() ? walk(path) : /\.(svelte|ts)$/.test(name) ? [path] : [];
   });
+// Textes composés d'un morceau variable (t(`mini.${id}.name`)) : ce que le morceau peut valoir.
+const PARTS = [...GAME_IDS, "k", "c", "m", "y", "perfect", "great", "good", "hard", "taken", "short_password", "wrong", "busy", "bad_pseudo"];
+const used = new Set();
 for (const file of walk(join(root, "src"))) {
   const text = readFileSync(file, "utf8");
-  // t("clé"), parts("clé"), <Rich key="clé"> : les clés écrites en entier dans le code.
-  const used = [
-    ...text.matchAll(/(?<![.\w])(?:t|parts|has)\("([a-z0-9_.-]+)"/g),
-    ...text.matchAll(/\bkey="([a-z0-9_.-]+)"/g),
-  ].map((m) => m[1]);
-  for (const key of used) if (!(key in fr)) problems.push(`${relative(root, file)} : clé ${key} absente de fr.json`);
+  // Les clés écrites en entier : t("clé"), <Rich key="clé">, t(cas ? "clé" : "autre").
+  for (const [, key] of text.matchAll(/["'`]([a-z]+(?:\.[a-z0-9_]+)+)["'`]/g)) if (key in fr) used.add(key);
+  for (const [, key] of [...text.matchAll(/(?<![.\w])(?:t|parts)\("([a-z0-9_.-]+)"/g), ...text.matchAll(/\bkey="([a-z0-9_.-]+)"/g)]) if (!(key in fr)) problems.push(`${relative(root, file)} : clé ${key} absente de fr.json`);
+  for (const [, before, after] of text.matchAll(/`([a-z]+\.(?:[a-z]+\.)*)\$\{[^}]+\}((?:\.[a-z_]+)?)`/g)) {
+    const keys = PARTS.map((part) => `${before}${part}${after}`).filter((key) => key in fr);
+    if (!keys.length) problems.push(`${relative(root, file)} : aucune clé ${before}…${after} dans fr.json`);
+    for (const key of keys) used.add(key);
+  }
 }
+for (const key of Object.keys(fr)) if (!used.has(key)) problems.push(`Texte jamais affiché : ${key}`);
 console.log(`Traductions : ${langs.length} langues, ${Object.keys(fr).length} clés`);
 
 if (problems.length) {

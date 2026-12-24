@@ -1,7 +1,8 @@
 name: Données Inducks
 
-# Chaque lundi, on récupère l'export public d'Inducks, on reconstruit les modes de jeu,
-# on prolonge le calendrier des défis du jour, puis on redéploie le site si quelque chose a changé.
+# Chaque lundi, on récupère l'export public d'Inducks, on refait la réserve de planches, on
+# prolonge le calendrier des éditions et on renouvelle les parties sans fin, puis on redéploie le
+# site si quelque chose a changé.
 on:
   schedule:
     - cron: "17 4 * * 1"
@@ -10,7 +11,7 @@ on:
     branches: [main]
     paths:
       - "pipeline/build_data.py"
-      - "scripts/build-edition.mjs"
+      - "scripts/build-games.mjs"
       - ".github/workflows/data.yml"
   workflow_dispatch:
     inputs:
@@ -59,12 +60,12 @@ jobs:
             --output isv.tgz https://inducks.org/inducks/isv.tgz
           ls -lh isv.tgz
 
-      - name: Construire les données
-        run: python pipeline/build_data.py --archive isv.tgz --out public/data ${{ inputs.force && '--force' || '' }}
+      - name: Construire la réserve de planches
+        run: python pipeline/build_data.py --archive isv.tgz --out public/data --reserve .cache/reserve.json ${{ inputs.force && '--force' || '' }}
 
-      # Les petits jeux du jour, tirés de ces données. Une édition déjà écrite ne change plus.
-      - name: Écrire les éditions du jour
-        run: node scripts/build-edition.mjs
+      # Une édition déjà écrite ne change plus.
+      - name: Tirer les éditions du jour et les parties sans fin
+        run: node scripts/build-games.mjs
 
       # Avant d'enregistrer quoi que ce soit : des données cassées sur main bloqueraient
       # ensuite tous les déploiements, corrections du site comprises.

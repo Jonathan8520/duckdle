@@ -1,6 +1,6 @@
-"""Cherche les cases en jeu dont le dessin pourrait ne pas être du dessinateur crédité.
+"""Cherche les planches en jeu dont le dessin pourrait ne pas être du dessinateur crédité.
 
-On reconstruit les cases comme build_data.py, puis on croise chaque histoire avec ce
+On reconstruit les planches comme build_data.py, puis on croise chaque histoire avec ce
 qu'Inducks sait d'elle : liens vers d'autres histoires (remake, reprise…), crédits de
 dessin indirects, commentaires d'entrée ([game]…), sous-séries, commentaires libres.
 Le rapport compte les cas par catégorie et donne des exemples à vérifier.
@@ -12,7 +12,6 @@ Usage :
 from __future__ import annotations
 
 import argparse
-import datetime as dt
 import re
 import sys
 from collections import Counter, defaultdict
@@ -46,10 +45,10 @@ def main(argv=None) -> int:
     args = parser.parse_args(argv)
 
     data = bd.load_tables(args.archive, EXTRA)
-    result = bd.build(data, dt.date.today())
-    items = {item["id"]: item for mode in result.modes.values() for item in mode.items}
+    result = bd.build(data)
+    items = {page["version"]: page for page in result.pages if page["artist"] in result.weights}
     stories_in_play = {item["story"] for item in items.values()}
-    out = [f"# Audit de {len(items)} cases ({len(stories_in_play)} histoires)", ""]
+    out = [f"# Audit de {len(items)} planches ({len(stories_in_play)} histoires)", ""]
 
     reasons = {row["referencereasonid"]: row["referencereasontext"] for row in data["inducks_referencereason"]}
     names = defaultdict(dict)

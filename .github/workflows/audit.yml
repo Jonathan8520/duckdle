@@ -1,7 +1,7 @@
-name: Audit des cases
+name: Audit des planches
 
-# Outil manuel : cherche les cases en jeu dont le dessin pourrait venir d'un autre
-# dessinateur (remakes, reprises, jeux…). Onglet Actions, « Audit des cases », Run workflow.
+# Outil manuel : cherche les planches en jeu dont le dessin pourrait venir d'un autre
+# dessinateur (remakes, reprises, jeux…). Onglet Actions, « Audit des planches », Run workflow.
 on:
   workflow_dispatch:
 
