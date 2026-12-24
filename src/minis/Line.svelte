@@ -48,7 +48,7 @@
   const HELD_PX = 92;
   const EDGE_PX = 44;
   let strip: HTMLElement;
-  let drag = $state<{ startX: number; startY: number; x: number; y: number; moved: boolean; box: DOMRect; over: number | null } | null>(null);
+  let drag = $state<{ pointer: number; startX: number; startY: number; x: number; y: number; moved: boolean; box: DOMRect; over: number | null } | null>(null);
   const held = $derived.by(() => {
     if (!drag?.moved) return undefined;
     const scale = Math.min(1, HELD_PX / drag.box.width);
@@ -71,14 +71,15 @@
     return best;
   }
   function down(event: PointerEvent): void {
-    if (answered || !ready || event.button !== 0) return;
+    // Un deuxième doigt ne reprend pas la planche déjà tenue.
+    if (answered || !ready || drag || event.button !== 0) return;
     const node = event.currentTarget as HTMLElement;
     node.setPointerCapture(event.pointerId);
-    drag = { startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false, box: node.getBoundingClientRect(), over: null };
+    drag = { pointer: event.pointerId, startX: event.clientX, startY: event.clientY, x: event.clientX, y: event.clientY, moved: false, box: node.getBoundingClientRect(), over: null };
     requestAnimationFrame(follow);
   }
   function move(event: PointerEvent): void {
-    if (!drag) return;
+    if (event.pointerId !== drag?.pointer) return;
     drag.x = event.clientX;
     drag.y = event.clientY;
     drag.moved ||= Math.hypot(drag.x - drag.startX, drag.y - drag.startY) > 12;
@@ -86,6 +87,8 @@
   }
   // Tant que la planche est tenue près d'un bord, la frise défile, même doigt immobile.
   function follow(): void {
+    // Réponse donnée au clavier pendant le geste : la planche n'est plus tenue.
+    if (answered) drag = null;
     if (!drag || !strip?.isConnected) return;
     const box = strip.getBoundingClientRect();
     const step = drag.x < box.left + EDGE_PX ? -9 : drag.x > box.right - EDGE_PX ? 9 : 0;
@@ -95,7 +98,8 @@
     }
     requestAnimationFrame(follow);
   }
-  function up(): void {
+  function up(event: PointerEvent): void {
+    if (event.pointerId !== drag?.pointer) return;
     const over = drag?.over ?? null;
     drag = null;
     if (over !== null) place(over);
@@ -125,7 +129,7 @@
         onpointerdown={down}
         onpointermove={move}
         onpointerup={up}
-        onpointercancel={() => (drag = null)}
+        onpointercancel={(event) => event.pointerId === drag?.pointer && (drag = null)}
       >
         <ComicImage image={item.image} eager fit="cover" position="50% 20%" {onready} onfail={() => {
           onready();

@@ -242,7 +242,11 @@
         const years = placed.map((row) => row[6] ?? 0).sort((a, b) => a - b);
         answer(i, rightSlots(years, round.card[6] ?? 0).includes(i));
       }
-    } else if (event.key === "Escape") quit();
+    } else if (event.key === "Escape") {
+      // Sans quoi la même frappe refermerait aussitôt la demande de confirmation.
+      event.preventDefault();
+      quit();
+    }
   }
 
   // Le bouton suivant prend le focus : Entrée enchaîne.

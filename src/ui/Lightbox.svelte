@@ -184,8 +184,8 @@
           {src}
           alt={slide.title}
           draggable="false"
-          onload={(event) => source.loaded(src, event.currentTarget as HTMLImageElement)}
-          onerror={() => source.failed(src)}
+          onload={source.loaded}
+          onerror={source.failed}
           onclick={toggleZoom}
         />
       {/key}

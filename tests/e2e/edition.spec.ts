@@ -216,6 +216,12 @@ test("une partie sans fin commencée ne se quitte pas sans le demander", async (
   await expect(page.locator(".mini")).toBeVisible();
   await page.goBack();
   await expect(page.getByText("Quitter la partie ?")).toBeVisible();
+  await page.locator("dialog[open]").getByRole("button", { name: "Continuer" }).click();
+  await expect(page.locator("dialog[open]")).toHaveCount(0);
+  // Échap demande aussi, et la même frappe ne referme pas la question.
+  await page.keyboard.press("Escape");
+  await page.waitForTimeout(400);
+  await expect(page.getByText("Quitter la partie ?")).toBeVisible();
   await page.locator("dialog[open]").getByRole("button", { name: "Quitter" }).click();
   await expect(page.locator(".board")).toBeVisible();
 });
@@ -225,5 +231,46 @@ test("un jour sans édition ne propose que le grand défi", async ({ page, error
   await open(page);
   await expect(page.locator("[data-game]")).toHaveCount(1);
   await expect(panel(page, "daily")).toBeVisible();
+  forgive(errors);
+});
+
+test("la réponse tardive d'une source abandonnée ne vide pas la planche en grand", async ({ page, errors }) => {
+  await open(page, "#/intrus");
+  await page.locator(".page:not(:disabled)").first().click();
+  // Inducks tarde pour la planche en grand, et Duck Database prend la suite.
+  let late = () => {};
+  const slow = new Promise<void>((resolve) => (late = resolve));
+  await page.route(/^https:\/\/inducks\.org\//, async (route) => {
+    await slow;
+    await route.abort();
+  });
+  await page.route(/^https:\/\/duckdatabase\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: COPY }));
+  await page.locator(".page").nth(1).click();
+  await page.clock.fastForward(10_000);
+  late();
+  await expect(page.locator(".lightbox img.ready")).toBeVisible();
+  expect(await page.locator(".lightbox img").evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(60);
+  forgive(errors);
+});
+
+test("une manche passée ne débloque pas la suivante", async ({ page, errors }) => {
+  // Une planche introuvable, les autres lentes : « Passer » puis leurs réponses tardives.
+  let n = 0;
+  const waiting: (() => void)[] = [];
+  await page.route(/^https:\/\/(inducks|duckdatabase)\.org\/|sslip\.io/, async (route) => {
+    const mine = n++;
+    if (mine === 0) return route.abort();
+    await new Promise<void>((resolve) => waiting.push(resolve));
+    await route.fulfill({ status: 200, contentType: "image/svg+xml", body: COPY }).catch(() => {});
+  });
+  await open(page, "#/intrus");
+  await expect(page.locator(".page:disabled")).toHaveCount(4);
+  await page.waitForTimeout(300);
+  await page.clock.fastForward(30_000);
+  await page.getByRole("button", { name: "Passer la case" }).click();
+  await expect(page.locator("header .mark:not(.none)")).toHaveCount(1);
+  waiting.slice(0, 3).forEach((go) => go());
+  await page.waitForTimeout(500);
+  await expect(page.locator(".page:disabled")).toHaveCount(4);
   forgive(errors);
 });

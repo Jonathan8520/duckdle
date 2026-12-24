@@ -52,8 +52,8 @@
       style:object-position={position}
       style:transform={zoom !== 1 ? `scale(${zoom})` : undefined}
       style:transform-origin={zoom !== 1 ? position : undefined}
-      onload={(event) => source.loaded(src, event.currentTarget as HTMLImageElement)}
-      onerror={() => source.failed(src)}
+      onload={source.loaded}
+      onerror={source.failed}
     />
     {#if eager && source.phase === "loading"}<span class="wait" aria-hidden="true"></span>{/if}
   {:else}

@@ -20,6 +20,8 @@ export class PageSource {
   private at = $state(0);
   readonly src = $derived(this.sources[this.at]);
   private options: Options;
+  // Faux une fois le composant parti : ses images détachées répondent encore.
+  private alive = true;
 
   constructor(image: () => string | undefined, options: Options = {}) {
     this.options = options;
@@ -33,22 +35,35 @@ export class PageSource {
     $effect(() => {
       const current = this.src;
       if (!current || this.phase !== "loading" || options.armed?.() === false) return;
-      const timer = setTimeout(() => this.failed(current), PATIENCE_MS);
+      const timer = setTimeout(() => this.skip(current), PATIENCE_MS);
       return () => clearTimeout(timer);
+    });
+    $effect(() => () => {
+      this.alive = false;
     });
   }
 
-  loaded(src: string, img: HTMLImageElement): void {
-    if (img.naturalWidth < SMALLEST_PX) return this.failed(src);
-    if (src !== this.src || this.phase !== "loading") return;
-    reportImage(src, true);
-    this.phase = "ready";
-    this.options.onready?.();
+  // La balise dit elle-même quelle adresse elle a chargée : la réponse tardive d'une source
+  // abandonnée ne compte pas pour la suivante.
+  private current(img: HTMLImageElement): boolean {
+    return this.alive && this.phase === "loading" && img.getAttribute("src") === this.src;
   }
 
-  failed(src: string): void {
-    // Une source déjà abandonnée peut encore répondre : elle ne compte plus.
-    if (src !== this.src || this.phase !== "loading") return;
+  // À brancher sur onload et onerror de la balise.
+  loaded = (event: Event): void => {
+    const img = event.currentTarget as HTMLImageElement;
+    if (!this.current(img)) return;
+    if (img.naturalWidth < SMALLEST_PX) return this.skip(this.src);
+    reportImage(this.src, true);
+    this.phase = "ready";
+    this.options.onready?.();
+  };
+  failed = (event: Event): void => {
+    if (this.current(event.currentTarget as HTMLImageElement)) this.skip(this.src);
+  };
+
+  private skip(src: string): void {
+    if (!this.alive || src !== this.src || this.phase !== "loading") return;
     reportImage(src, false);
     if (this.at + 1 < this.sources.length) this.at += 1;
     else {

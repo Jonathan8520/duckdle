@@ -58,8 +58,8 @@
       referrerpolicy="no-referrer"
       draggable="false"
       style:filter={count === 4 ? undefined : `url(#${uid}-now)`}
-      onload={(event) => source.loaded(src, event.currentTarget as HTMLImageElement)}
-      onerror={() => source.failed(src)}
+      onload={source.loaded}
+      onerror={source.failed}
     />
     {#if animated && loaded}<span class="roller {fresh}" aria-hidden="true"></span>{/if}
   {/if}
