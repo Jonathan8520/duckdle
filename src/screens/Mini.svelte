@@ -17,8 +17,8 @@
   import Empty from "../ui/Empty.svelte";
   import { allPeople, loadMode, loadTitles, titleMap, toItem, type ItemRow, type People } from "../lib/data.svelte";
   import { LIVES, lineCard, lineGame, makePool, oddRound, playableTitle, titleRound, type MiniId, type OddRound, type Pool, type TitleRound } from "../lib/minis";
-  import { MINI_TOTAL, inkOf, loadEdition, miniResult } from "../lib/edition";
-  import { saveArcade, saveMini, type Mark } from "../lib/store";
+  import { MINI_TOTAL, inkOf, loadEdition, miniResult, peopleOf } from "../lib/edition";
+  import { getState, saveArcade, saveMini, type Mark } from "../lib/store";
   import { dayKey, isDayKey } from "../lib/dates";
   import { imageSources } from "../lib/images";
   import { pageSlide } from "../lib/slides";
@@ -56,12 +56,21 @@
   // Parties sans fin : les manches se tirent au fur et à mesure, un peu en avance.
   let pool: Pool | null = null;
   const rnd = rngFrom(randomSeed());
+  // Histoires déjà montrées : une planche dont on a dit le dessinateur ne revient pas.
   const seen = new Set<string>();
+  const unseen = (from: Pool): Pool => (seen.size ? makePool(from.items, from.weights, seen) : from);
   function draw(): Round | null {
     if (!pool) return null;
     if (id === "odd") {
       // Les premières manches se voient de loin, ensuite il faut regarder le trait.
-      const data = oddRound(pool, rnd, rounds.length < 3 ? 0 : 1);
+      const level = rounds.length < 3 ? 0 : 1;
+      let data = oddRound(unseen(pool), rnd, level);
+      if (!data) {
+        // Toutes les planches possibles sont passées : elles peuvent revenir.
+        seen.clear();
+        data = oddRound(pool, rnd, level);
+      }
+      for (const row of data?.items ?? []) seen.add(row[1]);
       return data && { kind: "odd", data };
     }
     if (id === "title") {
@@ -88,6 +97,7 @@
     try {
       const [everyone] = await Promise.all([allPeople(), loadTitles()]);
       people = everyone;
+      record = getState().arcade[id] ?? 0;
       if (endless) {
         const source = id === "odd" ? (rnd() < 0.5 ? "canards" : "souris") : "tous";
         const mode = await loadMode(source);
@@ -101,6 +111,7 @@
           status = "missing";
           return;
         }
+        people = peopleOf(everyone, edition);
         if (id === "odd") rounds = edition.odd.map((data) => ({ kind: "odd", data }));
         else if (id === "title") rounds = (edition.title[lang()] ?? edition.title.en).map((data) => ({ kind: "title", data }));
         else rounds = edition.line.slice(1).map((card) => ({ kind: "line", card }));
@@ -146,6 +157,8 @@
   function push(mark: Mark): void {
     marks = [...marks, mark];
     if (!endless) saveMini(day, id, marks, late);
+    // Le record compte dès qu'il tombe : quitter la partie ne le perd pas.
+    else if (mark === "ok") saveArcade(id, score);
   }
   function next(): void {
     if (chosen === null || !round) return;
@@ -162,7 +175,6 @@
     chosen = null;
     broken = false;
     if (over) {
-      if (endless) record = saveArcade(id, score);
       fresh = true;
       status = "done";
       window.scrollTo({ top: 0 });

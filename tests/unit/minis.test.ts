@@ -6,7 +6,7 @@ import { join } from "node:path";
 import type { ItemRow } from "../../src/lib/data.svelte";
 import { frenchTitle, goodTitle, lineGame, makePool, namesHero, oddGame, playableTitle, rightSlots, scanCountry, titleGame, type Edition } from "../../src/lib/minis";
 import { rngFrom } from "../../src/lib/rng";
-import { inksOf, inkCount, nextGame, shareText } from "../../src/lib/edition";
+import { challengeResult, inksOf, inkCount, nextGame, shareText } from "../../src/lib/edition";
 import { imageSources, reportImage } from "../../src/lib/images";
 import * as store from "../../src/lib/store";
 import { previousDay } from "../../src/lib/dates";
@@ -118,6 +118,26 @@ describe("encres et série", () => {
     expect(store.bestStreak(previousDay)).toBe(2);
     store.saveMini("2026-12-22", "odd", ["ok"], true);
     expect(store.dailyStreak(DAY, previousDay)).toBe(2);
+  });
+  it("un jeu commencé le jour même et fini le lendemain garde son jour dans la série", () => {
+    store.saveMini("2026-12-23", "odd", ["ok", "ko"], false);
+    store.saveMini(DAY, "line", ["ok"], false);
+    store.saveMini("2026-12-23", "odd", ["ok", "ko", "ok"], true);
+    expect(store.dailyStreak(DAY, previousDay)).toBe(2);
+    // Même chose quand la suite vient d'un autre appareil, dans les deux sens.
+    const a = store.blank();
+    const b = store.blank();
+    a.minis[DAY] = { odd: { marks: ["ok"] } };
+    b.minis[DAY] = { odd: { marks: ["ok", "ok"], late: true } };
+    expect(store.playedOn(store.mergeMaps(structuredClone(a), structuredClone(b)), DAY)).toBe(true);
+    expect(store.playedOn(store.mergeMaps(structuredClone(b), structuredClone(a)), DAY)).toBe(true);
+  });
+  it("un grand défi abandonné puis rejoué montre la partie finie", () => {
+    const item = (id: string) => ({ itemId: id, answer: "CB", guess: "CB", correct: true, base: 100, bonus: 0 });
+    store.saveDailyProgress(DAY, { mode: "debutant", results: [item("a")], started: 1 });
+    store.recordGame({ kind: "archive", mode: "debutant", day: DAY, score: 800, results: Array.from({ length: 8 }, (_, i) => item(String(i))) });
+    expect(challengeResult(DAY)?.score).toBe(800);
+    expect(shareText(DAY, 77)).toContain("800");
   });
   it("réunit deux appareils : le plus avancé des deux, et le meilleur record", () => {
     const a = store.blank();

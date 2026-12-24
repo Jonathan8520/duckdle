@@ -72,7 +72,7 @@ if (!existsSync(join(site, "data/meta.json"))) {
       if (rounds.length !== 5) wrong(`titres incomplets en ${lang}`);
       for (const round of rounds) if (round.options[round.answer]?.[0] !== round.item[1] || new Set(round.options.map((o) => o[1])).size !== 4) wrong(`titre mal formé en ${lang}`);
     }
-    for (const row of [edition.poster, ...edition.odd.flatMap((r) => r.items), ...edition.line, ...Object.values(edition.title).flat().map((r) => r.item)]) if (!known(row[2])) wrong(`dessinateur inconnu ${row[2]}`);
+    for (const row of [edition.poster, ...edition.odd.flatMap((r) => r.items), ...edition.line, ...Object.values(edition.title).flat().map((r) => r.item)]) if (!edition.names?.[row[2]] && !known(row[2])) wrong(`dessinateur inconnu ${row[2]}`);
   }
   // Chaque jour du calendrier à venir a son édition.
   if (editions.length) {

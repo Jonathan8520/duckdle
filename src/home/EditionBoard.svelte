@@ -5,10 +5,10 @@
   import Button from "../ui/Button.svelte";
   import Share2 from "@lucide/svelte/icons/share-2";
   import BookOpen from "@lucide/svelte/icons/book-open";
-  import { GAMES, MINI_TOTAL, countOk, inksOf, inkCount, loadEdition, miniResult, shareText, type GameId } from "../lib/edition";
+  import { GAMES, MINI_TOTAL, challengeResult, countOk, inksOf, inkCount, loadEdition, miniResult, peopleOf, shareText, type GameId } from "../lib/edition";
   import type { Edition } from "../lib/minis";
   import { loadTitles, storyTitle, storyUrl, toItem, type People } from "../lib/data.svelte";
-  import { archiveResult, dailyResult, shownMarks } from "../lib/store";
+  import { shownMarks } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { href } from "../lib/router.svelte";
   import { siteBase } from "../lib/challenge";
@@ -50,9 +50,9 @@
     return GAMES.map(({ id, ink }) => {
       const arg = today ? "" : day;
       if (id === "daily") {
-        const own = dailyResult(day) || archiveResult(day);
+        const own = challengeResult(day);
         const marks = own ? shownMarks(own) : [];
-        return { id, ink, href: href("daily", arg), marks, total: 8, done: inks.k, result: own ? t("common.points", { n: own.score }) : "", note: theme ? (theme.includes(":") ? theme : t("daily.theme", { mode: theme })) : "" };
+        return { id, ink, href: href("daily", arg), marks, total: 8, done: inks.k, again: !today, result: own ? t("common.points", { n: own.score }) : "", note: theme ? (theme.includes(":") ? theme : t("daily.theme", { mode: theme })) : "" };
       }
       const marks = miniResult(day, id)?.marks ?? [];
       return { id, ink, href: href(id, arg), marks, total: MINI_TOTAL[id], done: inks[ink], result: t("mini.score", { n: countOk(marks), total: MINI_TOTAL[id] }), note: "" };
@@ -78,7 +78,7 @@
     <div class="legend">
       <h2 id="poster-title" class="display">{t("edition.poster")}</h2>
       {#if count === 4 && poster}
-        <p class="reveal"><span class="serif">{storyTitle(poster)}</span><br />{people[poster.artist]?.name ?? poster.artist}, {poster.year}</p>
+        <p class="reveal"><span class="serif">{storyTitle(poster)}</span><br />{peopleOf(people, edition)[poster.artist]?.name ?? poster.artist}, {poster.year}</p>
         <div class="acts">
           <Button variant="primary" size="sm" icon={Share2} onclick={share}>{t("edition.share")}</Button>
           <Button variant="outline" size="sm" icon={BookOpen} href={storyUrl(poster.story)} target="_blank" rel="noopener">{t("ibb.story")}</Button>

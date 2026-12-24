@@ -15,6 +15,7 @@
   import { daysBetween } from "../lib/dates";
   import { siteBase } from "../lib/challenge";
   import { href } from "../lib/router.svelte";
+  import { progress } from "../lib/progress.svelte";
   import { shareOrCopy, toast } from "../lib/ui.svelte";
   import { t, formatNumber } from "../lib/i18n.svelte";
 
@@ -38,6 +39,8 @@
     loadDaily().then((d) => (number = daysBetween(d.launch, day) + 1)).catch(() => {});
   });
 
+  // Minuit a pu passer pendant la partie : la suite reste dans la même édition.
+  const current = $derived(day === progress.today);
   const total = $derived(MINI_TOTAL[id]);
   const ink = $derived(inkOf(id));
   const next = $derived(nextGame(day));
@@ -74,14 +77,14 @@
     <div class="strip"><PrintStrip {day} {ink} {fresh} /></div>
     <div class="acts">
       {#if next}
-        <Button variant="primary" size="lg" block iconAfter={ArrowRight} href={href(next, late ? day : "")}>{t(`mini.${next}.name`)}</Button>
+        <Button variant="primary" size="lg" block iconAfter={ArrowRight} href={href(next, current ? "" : day)}>{t(`mini.${next}.name`)}</Button>
         <Button variant="outline" size="lg" block icon={Share2} onclick={share}>{t("edition.share")}</Button>
       {:else}
         <Button variant="primary" size="lg" block icon={Share2} onclick={share}>{t("edition.share")}</Button>
       {/if}
       {#if late}<Button variant="outline" size="lg" block icon={RotateCcw} onclick={onreplay}>{t("end.replay")}</Button>{/if}
       <Button variant="outline" size="lg" block icon={InfinityIcon} href={href(id, "sans-fin")}>{t("endless.play")}</Button>
-      <Button variant="quiet" block icon={House} href={late ? href("edition", day) : "#/"}>{late ? t("nav.back") : t("common.back_home")}</Button>
+      <Button variant="quiet" block icon={House} href={current ? "#/" : href("edition", day)}>{!current ? t("nav.back") : t("common.back_home")}</Button>
     </div>
   {/if}
 </div>

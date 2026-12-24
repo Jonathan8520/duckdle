@@ -3,7 +3,10 @@
 //
 // Une édition écrite ne change plus : tout le monde a la même, et les éditions passées se
 // rejouent telles quelles. Seule exception, comme pour le défi du jour : une édition à venir
-// (après demain) dont une case vient d'être écartée des données est refaite.
+// (après demain) dont une case vient d'être écartée des données, ou réattribuée, est refaite.
+//
+// Le script tourne chaque semaine sans personne devant : il ne doit jamais échouer parce qu'une
+// réserve s'épuise. La mémoire des planches déjà montrées raccourcit alors d'elle-même.
 //
 //   node scripts/build-edition.mjs [--from AAAA-MM-JJ]
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
@@ -16,8 +19,9 @@ const read = (name) => JSON.parse(readFileSync(new URL(name, DATA), "utf8"));
 
 // Première édition. Les jours d'avant n'ont que le grand défi.
 const FIRST = "2026-12-24";
-// Planches déjà montrées dans une édition récente : pas deux fois en trois mois.
-const MEMORY_DAYS = 90;
+// Une planche ne revient pas avant trois mois. Si la réserve ne suffit pas (789 titres jouables
+// en espagnol), pas avant un mois et demi, puis trois semaines, puis trois jours.
+const MEMORY_DAYS = [90, 45, 20, 3];
 
 const args = process.argv.slice(2);
 const from = args.includes("--from") ? args[args.indexOf("--from") + 1] : FIRST;
@@ -44,12 +48,47 @@ const titlePools = Object.entries(titles)
   .map(([lang, map]) => ({ lang, map, rows: universes.flatMap((mode) => mode.items).filter((row) => playableTitle(row, lang, map)) }))
   .sort((a, b) => (a.lang < b.lang ? -1 : 1));
 
-const current = new Set();
-for (const file of readdirSync(DATA).filter((f) => f.startsWith("mode-"))) for (const row of read(file).items) current.add(row[0]);
-const rowsOf = (edition) => [edition.poster, ...edition.odd.flatMap((r) => r.items), ...edition.line, ...Object.values(edition.title).flatMap((rounds) => rounds.map((r) => r.item))];
+// Ce que les données disent aujourd'hui de chaque case : dessinateur, planche, année.
+const facts = (row) => [row[2], row[3], row[6]].join("|");
+const current = new Map();
+for (const file of readdirSync(DATA).filter((f) => f.startsWith("mode-"))) for (const row of read(file).items) current.set(row[0], facts(row));
+const pagesOf = (edition) => [edition.poster, ...edition.odd.flatMap((r) => r.items), ...edition.line];
+const rowsOf = (edition) => [...pagesOf(edition), ...Object.values(edition.title).flatMap((rounds) => rounds.map((r) => r.item))];
 
-const recent = new Map();
-const remember = (edition) => recent.set(edition.day, rowsOf(edition).map((row) => row[1]));
+// Noms des dessinateurs, écrits dans l'édition : Inducks change parfois un code, et une édition
+// passée doit toujours dire qui a dessiné quoi.
+const artists = read("artists.json");
+const archived = read("archive.json").artists ?? {};
+function named(edition) {
+  const names = {};
+  for (const row of rowsOf(edition)) {
+    const name = edition.names?.[row[2]] ?? artists[row[2]]?.name ?? archived[row[2]]?.name;
+    if (name) names[row[2]] = name;
+  }
+  return { ...edition, names };
+}
+
+// Histoires déjà montrées, jour par jour : les planches des jeux communs, et les titres de
+// chaque langue à part (un joueur ne voit que ceux de la sienne).
+const shown = { pages: new Map() };
+function remember(edition) {
+  shown.pages.set(edition.day, pagesOf(edition).map((row) => row[1]));
+  for (const [lang, rounds] of Object.entries(edition.title)) (shown[lang] ??= new Map()).set(edition.day, rounds.map((r) => r.item[1]));
+}
+function within(kind, day, days) {
+  const used = new Set();
+  for (const [other, stories] of shown[kind] ?? []) if (other !== day && other >= dayAfter(day, -days) && other <= dayAfter(day, days)) for (const s of stories) used.add(s);
+  return used;
+}
+// Le premier essai complet, avec une mémoire de plus en plus courte.
+function withMemory(kind, day, taken, make, complete) {
+  let made;
+  for (const days of MEMORY_DAYS) {
+    made = make(new Set([...within(kind, day, days), ...taken]));
+    if (complete(made)) break;
+  }
+  return made;
+}
 const fileOf = (day) => new URL(`${day}.json`, OUT);
 
 let written = 0;
@@ -59,39 +98,53 @@ for (const file of readdirSync(OUT).sort()) remember(JSON.parse(readFileSync(new
 for (const day of days) {
   if (existsSync(fileOf(day))) {
     const edition = JSON.parse(readFileSync(fileOf(day), "utf8"));
-    if (day <= dayAfter(today, 1) || rowsOf(edition).every((row) => current.has(row[0]))) {
+    if (day <= dayAfter(today, 1) || rowsOf(edition).every((row) => current.get(row[0]) === facts(row))) {
+      if (!edition.names) writeFileSync(fileOf(day), JSON.stringify(named(edition)));
       kept += 1;
       continue;
     }
   }
-  const rnd = rngFrom(`edition/${day}`);
-  const used = new Set();
-  for (const [other, stories] of recent) if (other !== day && other >= dayAfter(day, -MEMORY_DAYS) && other <= dayAfter(day, MEMORY_DAYS)) for (const s of stories) used.add(s);
+  // Histoires déjà prises par un autre jeu de la même édition.
+  const taken = new Set();
   // Le grand défi du jour ne doit pas être dévoilé par un autre jeu.
   const answers = new Set(daily.days[day].rounds);
   const free = (mode) => mode.items.filter((row) => !answers.has(row[0]));
 
   const universe = universes[Number(day.slice(-2)) % 2];
-  const odd = oddGame(makePool(free(universe), weightsOf(universe), used), rnd);
-  for (const row of odd.flatMap((r) => r.items)) used.add(row[1]);
-  const all = makePool(free(everyone), weightsOf(everyone), used);
-  const line = lineGame(all, rnd);
-  for (const row of line) used.add(row[1]);
+  const odd = withMemory("pages", day, taken, (used) => oddGame(makePool(free(universe), weightsOf(universe), used), rngFrom(`edition/${day}/odd`)), (g) => g.length === ODD_ROUNDS);
+  for (const row of odd.flatMap((r) => r.items)) taken.add(row[1]);
+  const line = withMemory("pages", day, taken, (used) => lineGame(makePool(free(everyone), weightsOf(everyone), used), rngFrom(`edition/${day}/line`)), (g) => g.length === LINE_CARDS);
+  for (const row of line) taken.add(row[1]);
   const title = {};
   for (const { lang, map, rows } of titlePools) {
     const mine = makePool(rows.filter((row) => !answers.has(row[0])), new Map());
-    title[lang] = titleGame(mine, rngFrom(`edition/${day}/${lang}`), (row) => playableTitle(row, lang, map), TITLE_ROUNDS, used);
+    title[lang] = withMemory(
+      lang,
+      day,
+      taken,
+      (used) => titleGame(mine, rngFrom(`edition/${day}/${lang}`), (row) => playableTitle(row, lang, map), TITLE_ROUNDS, used),
+      (g) => g.length === TITLE_ROUNDS,
+    );
   }
-  for (const round of Object.values(title).flat()) used.add(round.item[1]);
+  for (const round of Object.values(title).flat()) taken.add(round.item[1]);
   // La planche du jour : un grand nom, dans une édition française (en couleurs).
-  const pool = makePool(free(everyone).filter((row) => scanCountry(row) === "fr" && goodTitle(frenchTitle(row))), weightsOf(everyone), used);
-  const artists = [...pool.byArtist.keys()];
-  const [star] = weightedSample(artists, artists.map((code) => pool.weights.get(code) ?? 1), 1, rnd);
-  const poster = pick(pool.byArtist.get(star), rnd);
+  const poster = withMemory(
+    "pages",
+    day,
+    taken,
+    (used) => {
+      const rnd = rngFrom(`edition/${day}/poster`);
+      const pool = makePool(free(everyone).filter((row) => scanCountry(row) === "fr" && goodTitle(frenchTitle(row))), weightsOf(everyone), used);
+      const codes = [...pool.byArtist.keys()];
+      const [star] = weightedSample(codes, codes.map((code) => pool.weights.get(code) ?? 1), 1, rnd);
+      return star ? pick(pool.byArtist.get(star), rnd) : null;
+    },
+    Boolean,
+  );
 
   if (odd.length !== ODD_ROUNDS || line.length !== LINE_CARDS || Object.values(title).some((rounds) => rounds.length !== TITLE_ROUNDS))
     throw new Error(`${day} : édition incomplète (${odd.length}, ${line.length}, ${JSON.stringify(Object.entries(title).map(([lang, r]) => [lang, r.length]))})`);
-  const edition = { v: 1, day, poster, odd, line, title };
+  const edition = named({ v: 1, day, poster, odd, line, title });
   writeFileSync(fileOf(day), JSON.stringify(edition));
   remember(edition);
   written += 1;

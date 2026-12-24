@@ -245,7 +245,8 @@ export function saveMini(day: string, id: MiniKey, marks: Mark[], late: boolean)
   const s = load();
   const known = s.minis[day]?.[id];
   if (known && known.marks.length >= marks.length) return;
-  s.minis[day] = { ...s.minis[day], [id]: { marks: [...marks], ...(late || known?.late ? { late: true } : {}) } };
+  // Commencé le jour même, fini le lendemain : le jour reste joué.
+  s.minis[day] = { ...s.minis[day], [id]: { marks: [...marks], ...((known ? known.late : late) ? { late: true } : {}) } };
   touched();
 }
 
@@ -382,10 +383,10 @@ export function mergeMaps(target: State, source: State): State {
   for (const [day, games] of Object.entries(source.minis)) {
     for (const [id, result] of Object.entries(games) as [MiniKey, MiniResult][]) {
       const known = target.minis[day]?.[id];
-      // Le plus avancé des deux ; à égalité, celui joué le jour même.
-      if (!known || result.marks.length > known.marks.length || (result.marks.length === known.marks.length && known.late && !result.late)) {
-        target.minis[day] = { ...target.minis[day], [id]: result };
-      }
+      // Le plus avancé des deux ; un jeu commencé le jour même sur un appareil le reste.
+      const best = known && known.marks.length >= result.marks.length ? known : result;
+      const late = [known, result].every((r) => !r || r.late || !r.marks.length);
+      target.minis[day] = { ...target.minis[day], [id]: { marks: best.marks, ...(late ? { late: true } : {}) } };
     }
   }
   for (const [id, best] of Object.entries(source.arcade) as [MiniKey, number][]) target.arcade[id] = Math.max(target.arcade[id] ?? 0, best || 0);

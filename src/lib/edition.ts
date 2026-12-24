@@ -2,7 +2,8 @@
 // planche du jour, qui n'apparaît en couleurs qu'une fois les quatre passés.
 
 import type { Edition, MiniId } from "./minis";
-import { getState, dailyResult, archiveResult, type MiniResult } from "./store";
+import type { People } from "./data.svelte";
+import { getState, dailyResult, archiveResult, type DayResult, type MiniResult } from "./store";
 import { t, formatNumber } from "./i18n.svelte";
 
 export type GameId = MiniId | "daily";
@@ -17,6 +18,12 @@ export const GAMES: { id: GameId; ink: Ink }[] = [
 export const inkOf = (id: GameId): Ink => GAMES.find((g) => g.id === id)!.ink;
 
 const cache = new Map<string, Promise<Edition | null>>();
+
+// Les dessinateurs connus, complétés de ceux que seule cette édition nomme encore.
+export function peopleOf(people: People, edition: Edition | null): People {
+  const extra = Object.entries(edition?.names ?? {}).filter(([code]) => !people[code]);
+  return extra.length ? { ...people, ...Object.fromEntries(extra.map(([code, name]) => [code, { name }])) } : people;
+}
 
 // null : pas d'édition ce jour-là (avant la première, ou calendrier pas encore prolongé).
 export function loadEdition(day: string): Promise<Edition | null> {
@@ -43,10 +50,15 @@ export function miniResult(day: string, id: MiniId): MiniResult | null {
 }
 export const miniDone = (day: string, id: MiniId): boolean => (miniResult(day, id)?.marks.length ?? 0) >= MINI_TOTAL[id];
 
-// Le grand défi, joué le jour même ou rejoué ensuite.
-export function dailyDone(day: string): boolean {
+// Le grand défi : le résultat du jour même, sinon celui d'une partie rejouée ensuite, sinon ce
+// qui a été commencé.
+export function challengeResult(day: string): DayResult | null {
   const official = dailyResult(day);
-  return Boolean((official && !official.partial) || archiveResult(day));
+  return official && !official.partial ? official : (archiveResult(day) ?? official);
+}
+export function dailyDone(day: string): boolean {
+  const own = challengeResult(day);
+  return Boolean(own && !own.partial);
 }
 
 export function inksOf(day: string): Record<Ink, boolean> {
@@ -68,7 +80,7 @@ export function shareText(day: string, number: number): string {
   const lines = [t("share.edition", { n: number })];
   for (const { id } of GAMES) {
     if (id === "daily") {
-      const own = dailyResult(day) || archiveResult(day);
+      const own = challengeResult(day);
       if (own && !own.partial) lines.push(`${DOT.daily} ${squares(own.marks)} ${formatNumber(own.score)}`);
     } else if (miniDone(day, id)) lines.push(`${DOT[id]} ${squares(miniResult(day, id)!.marks)}`);
   }

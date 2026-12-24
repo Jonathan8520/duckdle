@@ -19,9 +19,12 @@
     result?: string;
     // Précision sous la règle (thème du grand défi).
     note?: string;
+    // Le bouton relance une partie entière (grand défi d'une édition passée) au lieu de montrer
+    // ou de reprendre celle qu'on a jouée.
+    again?: boolean;
   }
-  let { id, ink, href, marks, total, done, result = "", note = "" }: Props = $props();
-  const action = $derived(done ? t("mini.review") : marks.length ? t("game.resume") : t("common.play"));
+  let { id, ink, href, marks, total, done, result = "", note = "", again = false }: Props = $props();
+  const action = $derived(again && done ? t("end.replay") : done ? t("mini.review") : marks.length && !again ? t("game.resume") : t("common.play"));
 </script>
 
 <a class="panel {ink}" class:done {href} data-game={id}>

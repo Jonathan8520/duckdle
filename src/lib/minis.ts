@@ -28,6 +28,8 @@ export interface Edition {
   line: ItemRow[];
   // Par langue : un titre traduit n'existe pas partout, et un jeu de mots ne se traduit pas.
   title: Record<string, TitleRound[]>;
+  // Noms des dessinateurs de l'édition : un code retiré d'Inducks reste lisible ici.
+  names?: Record<string, string>;
 }
 
 export const ODD_ROUNDS = 5;

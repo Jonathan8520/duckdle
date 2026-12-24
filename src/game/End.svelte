@@ -40,6 +40,7 @@
   import { secondsUntilMidnight } from "../lib/dates";
   import { t, formatNumber, formatDate, quote } from "../lib/i18n.svelte";
   import { href } from "../lib/router.svelte";
+  import { progress } from "../lib/progress.svelte";
   import { hasEdition, nextGame, shareText } from "../lib/edition";
 
   interface Props {
@@ -240,7 +241,7 @@
 
     <div class="actions">
       {#if edition}
-        {#if following}<Button variant="primary" size="lg" iconAfter={ArrowRight} href={href(following, setup.kind === "archive" ? edition : "")}>{t(`mini.${following}.name`)}</Button>{/if}
+        {#if following}<Button variant="primary" size="lg" iconAfter={ArrowRight} href={href(following, edition === progress.today ? "" : edition)}>{t(`mini.${following}.name`)}</Button>{/if}
         <Button variant={following ? "outline" : "primary"} size="lg" icon={Share2} onclick={shareDaily}>{t("edition.share")}</Button>
       {:else if daily}
         <Button variant="primary" size="lg" icon={Share2} onclick={shareDaily}>{t("end.share")}</Button>

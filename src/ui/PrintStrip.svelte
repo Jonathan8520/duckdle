@@ -3,7 +3,7 @@
   // passées, l'histoire à découvrir.
   import BookOpen from "@lucide/svelte/icons/book-open";
   import Poster from "./Poster.svelte";
-  import { inkCount, inksOf, loadEdition, type Ink } from "../lib/edition";
+  import { inkCount, inksOf, loadEdition, peopleOf, type Ink } from "../lib/edition";
   import type { Edition } from "../lib/minis";
   import { allPeople, loadTitles, storyTitle, storyUrl, toItem, type People } from "../lib/data.svelte";
   import { progress } from "../lib/progress.svelte";
@@ -42,7 +42,7 @@
     <div class="what">
       <h2 id="print-title" class="display">{count === 4 ? t("edition.complete") : t(`ink.${ink}`)}</h2>
       {#if count === 4}
-        <p><span class="serif">{storyTitle(poster)}</span><br />{people[poster.artist]?.name ?? poster.artist}, {poster.year}</p>
+        <p><span class="serif">{storyTitle(poster)}</span><br />{peopleOf(people, edition)[poster.artist]?.name ?? poster.artist}, {poster.year}</p>
         <a class="more" href={storyUrl(poster.story)} target="_blank" rel="noopener"><BookOpen size={18} strokeWidth={2.4} aria-hidden="true" /> {t("ibb.story")}</a>
       {:else}
         <p>{t("edition.left", { n: 4 - count })}</p>
