@@ -3,6 +3,7 @@
   import EditionBoard from "../home/EditionBoard.svelte";
   import EndlessRow from "../home/EndlessRow.svelte";
   import LanguageSheet from "../shell/LanguageSheet.svelte";
+  import ReportSheet from "../shell/ReportSheet.svelte";
   import Rich from "../ui/Rich.svelte";
   import { editionNumber, hasEdition } from "../lib/edition";
   import { progress } from "../lib/progress.svelte";
@@ -25,6 +26,7 @@
   });
 
   let languages = $state(false);
+  let writing = $state(false);
 </script>
 
 <div class="home">
@@ -45,12 +47,14 @@
     <p>{t("home.credit")}</p>
     <p class="links">
       <a href="#/aide">{t("nav.help")}</a>
+      <button type="button" onclick={() => (writing = true)}>{t("report.title")}</button>
       <button type="button" onclick={() => (languages = true)}>{t("nav.language_current", { name: langName() })}</button>
     </p>
   </footer>
 </div>
 
 <LanguageSheet bind:open={languages} />
+<ReportSheet bind:open={writing} />
 
 <style>
   .home {

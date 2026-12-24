@@ -3,12 +3,13 @@
   // privée, les crédits, et où écrire.
   import Rich from "../ui/Rich.svelte";
   import BackLink from "../ui/BackLink.svelte";
+  import ReportSheet from "../shell/ReportSheet.svelte";
   import { loadMeta } from "../lib/data.svelte";
   import { GAMES } from "../lib/edition";
-  import { GITHUB } from "../lib/links";
   import { t, formatDate } from "../lib/i18n.svelte";
 
   let updated = $state("");
+  let writing = $state(false);
   $effect(() => {
     loadMeta()
       .then((m) => (updated = m.generated))
@@ -21,7 +22,7 @@
     <BackLink fallback="#/moi" />
     <h1 class="title">{t("about.title")}</h1>
     <p class="lede">{t("home.lede")}</p>
-    <p class="contact"><Rich key="about.contact">{#snippet link()}<a href="{GITHUB}/issues" target="_blank" rel="noopener">{t("about.contact_link")}</a>{/snippet}</Rich></p>
+    <p class="contact">{t("about.contact")} <button type="button" onclick={() => (writing = true)}>{t("report.title")}</button></p>
   </header>
 
   <section class="block">
@@ -57,6 +58,8 @@
     </section>
   </div>
 </article>
+
+<ReportSheet bind:open={writing} />
 
 <style>
   .page {
@@ -107,9 +110,13 @@
     font-size: 16px;
     line-height: 1.45;
   }
-  .contact a {
+  .contact button {
+    min-height: 32px;
     color: var(--ink);
+    font: inherit;
     font-weight: 700;
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   .block {
     margin-top: 32px;
