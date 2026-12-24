@@ -132,6 +132,7 @@
   }
   .by,
   .yours {
+    display: block;
     color: var(--ink-2);
     font-size: 14px;
   }
