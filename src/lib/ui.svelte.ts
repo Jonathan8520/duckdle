@@ -19,9 +19,6 @@ export function toast(text: string, { tone = "info" as Tone, ms = 2800 } = {}): 
 // Le jeu prend tout l'écran : ni en-tête ni barre d'onglets.
 export const shell = $state({ immersive: false });
 
-// Ce que les onglets retrouvent en y revenant pendant la visite (mode ouvert dans l'atelier).
-export const recall = $state({ atelier: "" });
-
 // Défilement de la page bloqué tant qu'une feuille ou la visionneuse est ouverte (elles peuvent
 // s'empiler). La barre de défilement disparaît : une marge de même largeur la remplace, pour
 // que la page ne bouge pas dessous.
@@ -129,7 +126,7 @@ export function answerConfirm(ok: boolean): void {
   resolve?.(ok);
 }
 
-// Planches en grand (fin de partie, atelier, case révélée), affichées par <Lightbox>.
+// Planches en grand (fin de partie, atelier, réponse révélée), affichées par <Lightbox>.
 export interface Slide {
   // Planche, au sens d'images.ts (pas une adresse : la visionneuse choisit la source).
   image: string;

@@ -1,42 +1,35 @@
 <script lang="ts">
-  // Une édition passée : les mêmes quatre jeux que ce jour-là, à jouer ou à revoir.
+  // Une édition passée : les mêmes quatre jeux que ce jour-là, à jouer ou à revoir. Un lien partagé
+  // mène ici ; celui du jour même, ou d'un jour pas encore venu chez l'ami, à l'accueil.
   import CalendarX from "@lucide/svelte/icons/calendar-x";
+  import { untrack } from "svelte";
   import BackLink from "../ui/BackLink.svelte";
   import Empty from "../ui/Empty.svelte";
   import Button from "../ui/Button.svelte";
   import EditionBoard from "../home/EditionBoard.svelte";
-  import { allPeople, loadDaily, loadMeta, type Daily, type Meta, type People } from "../lib/data.svelte";
-  import { hasEdition } from "../lib/edition";
-  import { modeNameById } from "../lib/modes";
-  import { daysBetween, isDayKey } from "../lib/dates";
+  import { editionNumber, hasEdition } from "../lib/edition";
+  import { isDayKey } from "../lib/dates";
   import { progress } from "../lib/progress.svelte";
-  import { href } from "../lib/router.svelte";
+  import { go } from "../lib/router.svelte";
   import { t, formatDate, capitalize } from "../lib/i18n.svelte";
 
   let { day }: { day: string } = $props();
-  let daily = $state.raw<Daily | null>(null);
-  let meta = $state.raw<Meta | null>(null);
-  let people = $state.raw<People>({});
+  const valid = $derived(isDayKey(day) && hasEdition(day));
   $effect(() => {
-    loadDaily().then((d) => (daily = d)).catch(() => {});
-    loadMeta().then((m) => (meta = m)).catch(() => {});
-    allPeople().then((p) => (people = p)).catch(() => {});
+    if (untrack(() => valid && day >= progress.today)) go("#/", { replace: true });
   });
-  const valid = $derived(isDayKey(day) && hasEdition(day) && day <= progress.today);
-  const number = $derived(daily ? daysBetween(daily.launch, day) + 1 : null);
-  const game = $derived(daily?.days?.[day] ?? null);
 </script>
 
 {#if !valid}
-  <Empty icon={CalendarX} title={t("past.title")} text={t("mini.missing")}><Button variant="outline" href={href("archive")}>{t("past.title")}</Button></Empty>
-{:else}
+  <Empty icon={CalendarX} title={t("past.title")} text={t("mini.missing")}><Button variant="outline" href="#/editions">{t("past.title")}</Button></Empty>
+{:else if day < progress.today}
   <div class="page">
-    <BackLink fallback={href("archive")} />
+    <BackLink fallback="#/editions" />
     <header>
-      <h1 class="display">{number ? t("edition.title", { n: number }) : ""}</h1>
+      <h1 class="display">{t("edition.title", { n: editionNumber(day) })}</h1>
       <p>{capitalize(formatDate(day, { weekday: "long", day: "numeric", month: "long", year: "numeric" }))}</p>
     </header>
-    <EditionBoard {day} today={day === progress.today} {number} theme={game ? modeNameById(meta, game.mode) : ""} {people} />
+    <EditionBoard {day} today={false} />
   </div>
 {/if}
 

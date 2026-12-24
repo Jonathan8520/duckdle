@@ -1,6 +1,6 @@
 <script lang="ts">
   // Le dessin de chaque jeu, au trait épais : son principe en un coup d'œil, sans rien charger.
-  import type { GameId } from "../lib/edition";
+  import type { GameId } from "../lib/minis";
   let { id }: { id: GameId } = $props();
 </script>
 
@@ -16,7 +16,7 @@
       <path d="M84 36h30M94 36v20M104 36v20" />
       <path d="M95 20l8 8M103 20l-8 8" />
     </g>
-    <path d="M99 88V72M92 79l7-7 7 7" />
+    <path d="M99 88V72M92 79l7-7 7 7" stroke="#fbf8f1" />
   {:else if id === "line"}
     <path d="M8 78h140M140 70l9 8-9 8" />
     {#each [[14, 34], [54, 26], [110, 14]] as [x, y] (x)}
@@ -33,13 +33,11 @@
     <path d="M104 28c1-6 15-6 15 2 0 6-7 5-7 11" />
     <circle cx="112" cy="47" r="2.4" fill="#16130e" stroke="none" />
   {:else}
-    <g stroke="#fbf8f1">
-      <rect x="10" y="14" width="66" height="68" rx="2" fill="#2b261d" />
-      <path d="M24 70c4-26 18-40 38-44-2 20-14 36-38 44zM24 70l22-24" />
-      {#each [14, 40, 66] as y, i (y)}
-        <rect x="90" {y} width="58" height="16" rx="5" fill={i === 1 ? "#ffc414" : "none"} />
-      {/each}
-    </g>
+    <rect x="10" y="14" width="66" height="68" rx="2" fill="#fbf8f1" />
+    <path d="M24 70c4-26 18-40 38-44-2 20-14 36-38 44zM24 70l22-24" fill="#f48cb8" />
+    {#each [6, 28, 50, 72] as y, i (y)}
+      <rect x="90" {y} width="58" height="16" rx="5" fill={i === 1 ? "#16130e" : "#fbf8f1"} />
+    {/each}
   {/if}
 </svg>
 

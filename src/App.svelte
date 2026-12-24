@@ -1,6 +1,6 @@
 <script lang="ts">
   import { untrack } from "svelte";
-  import { router, go } from "./lib/router.svelte";
+  import { router } from "./lib/router.svelte";
   import { shell } from "./lib/ui.svelte";
   import { t } from "./lib/i18n.svelte";
   import Header from "./shell/Header.svelte";
@@ -9,17 +9,14 @@
   import ConfirmHost from "./ui/ConfirmHost.svelte";
   import Lightbox from "./ui/Lightbox.svelte";
   import Home from "./screens/Home.svelte";
-  import Play from "./screens/Play.svelte";
   import Archive from "./screens/Archive.svelte";
   import Atelier from "./screens/Atelier.svelte";
-  import Stats from "./screens/Stats.svelte";
-  import Profile from "./screens/Profile.svelte";
+  import Me from "./screens/Me.svelte";
   import Help from "./screens/Help.svelte";
   import Mini from "./screens/Mini.svelte";
   import Edition from "./screens/Edition.svelte";
 
-  // Écran affiché : il ne change qu'à une vraie navigation (pas quand la fin de partie
-  // remplace l'adresse par #/fin sans changer d'écran).
+  // Écran affiché : il ne change qu'à une vraie navigation.
   let view = $state.raw({ ...router.route });
   $effect.pre(() => {
     const route = router.route;
@@ -52,14 +49,14 @@
   });
 
   // Titre de l'onglet : celui de l'écran (historique du navigateur, lecteurs d'écran).
-  const TITLES: Partial<Record<string, string>> = { archive: "past.title", atelier: "atelier.title", stats: "stats.title", profile: "tab.profile", help: "about.title", odd: "mini.odd.name", line: "mini.line.name", title: "mini.title.name", edition: "past.title" };
+  const TITLES: Partial<Record<string, string>> = { archive: "past.title", edition: "past.title", atelier: "atelier.title", me: "tab.me", help: "about.title", odd: "mini.odd.name", line: "mini.line.name", title: "mini.title.name", artist: "mini.artist.name" };
   $effect(() => {
-    const key = view.name === "daily" ? (view.arg ? "past.title" : "daily.title") : TITLES[view.name];
+    const key = TITLES[view.name];
     document.title = key ? `${t(key)} · Duckdle` : t("app.title");
   });
 
   // Après une navigation (pas au premier affichage), le focus passe au contenu : le clavier et
-  // les lecteurs d'écran repartent du nouvel écran. La partie gère son propre focus.
+  // les lecteurs d'écran repartent du nouvel écran.
   let first = true;
   $effect(() => {
     view.id;
@@ -67,13 +64,7 @@
       first = false;
       return;
     }
-    if (["play", "practice", "review", "daily", "challenge"].includes(untrack(() => view.name))) return;
     document.getElementById("main")?.focus({ preventScroll: true });
-  });
-
-  // Arrivée directe sur #/fin (page rechargée après une partie) : retour à l'accueil.
-  $effect(() => {
-    if (view.name === "end") go("#/", { replace: true });
   });
 </script>
 
@@ -90,20 +81,16 @@
     <div class="screen">
       {#if view.name === "home"}
         <Home />
-      {:else if view.name === "play" || view.name === "practice" || view.name === "review" || view.name === "daily" || view.name === "challenge"}
-        <Play route={view} />
-      {:else if view.name === "odd" || view.name === "line" || view.name === "title"}
+      {:else if view.name === "odd" || view.name === "line" || view.name === "title" || view.name === "artist"}
         <Mini route={view} />
       {:else if view.name === "edition"}
         <Edition day={view.arg} />
       {:else if view.name === "archive"}
         <Archive />
       {:else if view.name === "atelier"}
-        <Atelier modeId={view.arg} />
-      {:else if view.name === "stats"}
-        <Stats />
-      {:else if view.name === "profile"}
-        <Profile />
+        <Atelier />
+      {:else if view.name === "me"}
+        <Me />
       {:else if view.name === "help"}
         <Help />
       {/if}

@@ -3,31 +3,30 @@
   // placée rejoint sa vraie place : la frise reste juste, et serre l'étau pour la suivante.
   import Plus from "@lucide/svelte/icons/plus";
   import ComicImage from "../ui/ComicImage.svelte";
-  import { rightSlots } from "../lib/minis";
-  import { toItem, storyTitle, type Item, type People } from "../lib/data.svelte";
-  import type { ItemRow } from "../lib/data.svelte";
+  import { rightSlots, type Row } from "../lib/minis";
+  import { titleText, type Caption } from "../lib/slides";
   import { reducedMotion, showKeys } from "../lib/ui.svelte";
   import { t } from "../lib/i18n.svelte";
 
   interface Props {
     // Planches déjà rangées, puis celle à placer.
-    placed: ItemRow[];
-    card: ItemRow;
-    people: People;
+    placed: Row[];
+    card: Row;
+    caption: Caption;
     chosen: number | null;
     ready: boolean;
     onready: () => void;
     onanswer: (slot: number, correct: boolean) => void;
     onfail: () => void;
-    onzoom: (row: ItemRow) => void;
+    onzoom: (row: Row) => void;
   }
-  let { placed, card, people, chosen, ready, onready, onanswer, onfail, onzoom }: Props = $props();
+  let { placed, card, caption, chosen, ready, onready, onanswer, onfail, onzoom }: Props = $props();
 
-  const byYear = (a: ItemRow, b: ItemRow) => (a[6] ?? 0) - (b[6] ?? 0);
+  const byYear = (a: Row, b: Row) => a[3] - b[3];
   const sorted = $derived([...placed].sort(byYear));
-  const years = $derived(sorted.map((row) => row[6] ?? 0));
-  const item = $derived(toItem(card));
-  const good = $derived(rightSlots(years, item.year ?? 0));
+  const years = $derived(sorted.map((row) => row[3]));
+  const page = $derived(caption(card));
+  const good = $derived(rightSlots(years, page.year));
   const answered = $derived(chosen !== null);
   const correct = $derived(chosen !== null && good.includes(chosen));
   // Une fois la réponse donnée, la planche est à sa vraie place dans la frise.
@@ -115,7 +114,6 @@
     const left = target.offsetLeft + target.offsetWidth / 2 - strip.clientWidth / 2;
     strip.scrollTo({ left, behavior: answered && !reducedMotion() ? "smooth" : "instant" });
   });
-  const name = (it: Item) => people[it.artist]?.name ?? it.artist;
 </script>
 
 <div class="line">
@@ -131,20 +129,20 @@
         onpointerup={up}
         onpointercancel={(event) => event.pointerId === drag?.pointer && (drag = null)}
       >
-        <ComicImage image={item.image} eager fit="cover" position="50% 20%" {onready} onfail={() => {
+        <ComicImage image={page.image} eager fit="cover" position="50% 20%" {onready} onfail={() => {
           onready();
           onfail();
         }} />
       </div>
       <p class="ask display">{t("mini.line.ask")}</p>
     {:else}
-      <button class="card shown" class:good={correct} type="button" onclick={() => onzoom(card)} aria-label="{item.year}, {storyTitle(item)}">
-        <ComicImage image={item.image} eager fit="cover" position="50% 20%" />
-        <span class="year display num">{item.year}</span>
+      <button class="card shown" class:good={correct} type="button" onclick={() => onzoom(card)} aria-label="{page.year}, {titleText(page)}">
+        <ComicImage image={page.image} eager fit="cover" position="50% 20%" />
+        <span class="year display num">{page.year}</span>
       </button>
       <div class="verdict">
-        <p class="serif">{storyTitle(item)}</p>
-        <p class="who">{name(item)}</p>
+        <p class="serif">{titleText(page)}</p>
+        <p class="who">{page.name}</p>
       </div>
     {/if}
   </div>
@@ -154,8 +152,8 @@
       {#each shown as row, i (row[0])}
         {#if !answered}<li class="slot-box">{@render slot(i)}</li>{/if}
         <li class="done" class:fresh={row === card} class:ok={row === card && correct} class:ko={row === card && !correct}>
-          <button type="button" onclick={() => onzoom(row)} aria-label="{storyTitle(toItem(row))}, {row[6]}"><ComicImage image={row[3]} eager fit="cover" position="50% 20%" /></button>
-          <span class="tag num">{row[6]}</span>
+          <button type="button" onclick={() => onzoom(row)} aria-label="{titleText(caption(row))}, {row[3]}"><ComicImage image={row[2]} eager fit="cover" position="50% 20%" /></button>
+          <span class="tag num">{row[3]}</span>
         </li>
       {/each}
       {#if !answered}<li class="slot-box">{@render slot(sorted.length)}</li>{/if}

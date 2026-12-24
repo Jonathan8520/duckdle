@@ -1,20 +1,18 @@
 // Outils communs : jour fixé, planches factices, erreurs de console relevées.
 import { test as base, expect, type Page } from "@playwright/test";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
+import type { Edition, GameId } from "../../src/lib/minis";
 
-const daily = JSON.parse(readFileSync(new URL("../../public/data/daily.json", import.meta.url), "utf8")) as {
-  launch: string;
-  days: Record<string, { mode: string; rounds: string[] }>;
-};
-const days = Object.keys(daily.days).sort();
+const EDITIONS = new URL("../../public/data/edition/", import.meta.url);
+const days = readdirSync(EDITIONS).map((file) => file.slice(0, 10)).sort();
 
-// Un jour du calendrier publié, avec des éditions à quatre jeux avant lui. Il avance avec le
-// calendrier : TEST_DAY=2027-01-10 pour vérifier que les tests ne tiennent pas à un jour précis.
+// Un jour du calendrier publié, avec des éditions avant lui. Il avance avec le calendrier :
+// TEST_DAY=2027-01-10 pour vérifier que les tests ne tiennent pas à un jour précis.
 export const TODAY = process.env.TEST_DAY ?? days[days.length - 3];
 export const YESTERDAY = days[days.indexOf(TODAY) - 1];
-// Un jour d'avant les éditions : seulement le grand défi.
-export const OLD_DAY = "2026-12-20";
-export const DAILY_NUMBER = Math.round((Date.parse(TODAY) - Date.parse(daily.launch)) / 86_400_000) + 1;
+export const FIRST_DAY = days[0];
+export const editionOf = (day: string) => JSON.parse(readFileSync(new URL(`${day}.json`, EDITIONS), "utf8")) as Edition;
+export const numberOf = (day: string) => days.indexOf(day) + 1;
 
 // Une planche factice à la taille de celles d'Inducks (277 × 400), dessinée en SVG.
 const PAGE_SVG = `<svg xmlns="http://www.w3.org/2000/svg" width="277" height="400" viewBox="0 0 277 400">
@@ -56,34 +54,29 @@ export async function open(page: Page, hash = "#/", lang = "fr"): Promise<void> 
   await page.goto(`./?offline&lang=${lang}${hash}`, { waitUntil: "domcontentloaded" });
 }
 
-// Lance la partie depuis l'écran d'accueil de la partie.
-export async function start(page: Page): Promise<void> {
-  const go = page.locator(".go button");
-  await expect(go).toBeEnabled({ timeout: 20_000 });
-  await go.click();
-}
-
-// Répond à une case (le dessinateur n° k parmi ceux encore proposés), puis passe à la suite.
-export async function answer(page: Page, k = 0): Promise<void> {
-  const tiles = page.locator(".tile:not(:disabled)");
-  await expect(tiles.first()).toBeVisible({ timeout: 20_000 });
-  const count = await tiles.count();
-  await tiles.nth(k % count).click();
-  await page.locator(".next button").click();
-}
-
-export async function playAll(page: Page, rounds = 8): Promise<void> {
-  await start(page);
-  for (let i = 0; i < rounds; i++) await answer(page, i);
-}
-
 // Les cases des quatre jeux sur l'accueil, et leur bouton.
-export const panel = (page: Page, id: "odd" | "line" | "title" | "daily") => page.locator(`[data-game="${id}"]`);
+export const panel = (page: Page, id: GameId) => page.locator(`[data-game="${id}"]`);
 
-// Joue un petit jeu jusqu'au bout, au hasard.
-export async function playMini(page: Page, choice: string, rounds: number): Promise<void> {
+// De quoi répondre à chaque jeu, et son nombre de manches.
+export const CHOICES = { odd: ".page:not(.answered)", line: ".slot", title: ".option:not(:disabled)", artist: ".option:not(:disabled)" } as const;
+export const ADDRESS = { odd: "intrus", line: "frise", title: "titre", artist: "dessinateur" } as const;
+const ROUNDS = { odd: 5, line: 6, title: 5, artist: 5 } as const;
+
+// Joue un jeu, jusqu'au bout si rien n'est dit, en répondant un peu n'importe quoi.
+export async function play(page: Page, id: GameId, rounds: number = ROUNDS[id]): Promise<void> {
   for (let i = 0; i < rounds; i++) {
-    await page.locator(choice).nth(i % 2).click();
+    await page.locator(CHOICES[id]).nth(i % 2).click();
     await page.locator("footer button").click();
   }
 }
+
+// Pose une progression sur l'appareil avant que l'appli s'ouvre.
+export async function saved(page: Page, state: object): Promise<void> {
+  const full = { v: 1, modes: {}, artists: {}, daily: {}, archives: {}, seen: [], minis: {}, arcade: {}, ...state };
+  await page.addInitScript((value) => localStorage.getItem("coup-de-patte:v1") ?? localStorage.setItem("coup-de-patte:v1", value), JSON.stringify(full));
+}
+export const GOOD = ["ok", "ok", "ok", "ok", "ok"];
+export const DONE = { odd: { marks: GOOD }, line: { marks: [...GOOD, "ko"] }, title: { marks: GOOD }, artist: { marks: GOOD } };
+
+// Les images refusées exprès laissent des erreurs réseau dans la console : attendues.
+export const forgive = (errors: string[]) => errors.splice(0, errors.length, ...errors.filter((text) => !text.includes("Failed to load resource")));

@@ -4,12 +4,12 @@
   // quatre passées, la planche est exactement celle d'origine.
   import { untrack } from "svelte";
   import { PageSource } from "../lib/pageSource.svelte";
-  import { inkCount, type Ink } from "../lib/edition";
+  import { inkCount, type Ink, type Inks } from "../lib/edition";
   import { reducedMotion } from "../lib/ui.svelte";
 
   interface Props {
     image: string;
-    inks: Record<Ink, boolean>;
+    inks: Inks;
     // Encre qui vient d'être gagnée : elle se dépose sous les yeux du joueur.
     fresh?: Ink | null;
     alt?: string;
@@ -22,14 +22,15 @@
   const src = $derived(source.src);
   const loaded = $derived(source.phase === "ready");
 
-  // Luminance, pour le noir : il dépose les traits là où les autres encres manquent encore.
+  // Luminance, pour le noir : il dépose les traits là où les autres encres manquent encore. L'édition
+  // propose de commencer par lui : un dessin au trait dès le premier jeu, les couleurs ensuite.
   const LUM = [0.3, 0.59, 0.11];
-  function matrix(set: Record<Ink, boolean>): string {
+  function matrix(set: Inks): string {
     const row = (channel: number, printed: boolean) => {
       const own = [0, 0, 0];
       own[channel] = 1;
-      // Une encre sans le noir reste claire ; le noir seul donne une planche au trait.
-      if (printed) return set.k ? [...own, 0, 0] : [...own.map((v) => v * 0.72), 0, 0.28];
+      // Sans le noir, les autres restent très pâles : la planche attend ses traits.
+      if (printed) return set.k ? [...own, 0, 0] : [...own.map((v) => v * 0.4), 0, 0.6];
       return set.k ? [...LUM.map((v) => v * 0.8), 0, 0.2] : [0, 0, 0, 0, 1];
     };
     return [row(0, set.c), row(1, set.m), row(2, set.y), [0, 0, 0, 1, 0]].flat().join(" ");
@@ -65,7 +66,7 @@
   {/if}
   <!-- Les repères de calage d'une vraie feuille d'imprimerie. -->
   <span class="marks" aria-hidden="true">
-    {#each ["y", "c", "m", "k"] as const as ink (ink)}<i class={ink} class:on={inks[ink]}></i>{/each}
+    {#each ["k", "c", "m", "y"] as const as ink (ink)}<i class={ink} class:on={inks[ink]}></i>{/each}
   </span>
 </span>
 

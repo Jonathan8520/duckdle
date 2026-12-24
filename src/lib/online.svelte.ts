@@ -1,24 +1,24 @@
-// Duckdle en ligne (Supabase) : statistiques communes, joueurs en ligne, comptes et
-// synchronisation de la progression.
+// Duckdle en ligne (Supabase) : les comptes, qui gardent la progression, et un compteur anonyme de
+// parties.
 //
-// Tout est facultatif : sans réseau, ou si Supabase ne répond pas, le jeu continue en local
-// et rien ne s'affiche. La bibliothèque n'est chargée qu'après le premier affichage.
+// Tout est facultatif : sans réseau, ou si Supabase ne répond pas, le jeu continue en local. La
+// bibliothèque (54 Ko) n'est chargée que pour un joueur connecté, ou qui se connecte.
 
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import { lang } from "./i18n.svelte";
-import { blank, getAccount, setAccount, replaceState, rememberPlayed, onChange, type GameKind, type RoundResult } from "./store";
+import type { GameId } from "./minis";
+import { blank, getAccount, setAccount, replaceState, onChange } from "./store";
 import { syncProgress } from "./sync";
 
 export const SUPABASE_URL = "https://jzzpyknxuueiynyugiox.supabase.co";
 // Clé publique : faite pour être dans le site, elle ne donne accès qu'aux fonctions prévues.
 const SUPABASE_KEY = "sb_publishable_nMWd8aKhXrnJjy5JSLam0A_QUnMHVKH";
-// Parties des contrôles automatiques (adresse avec ?test) : envoyées mais jamais comptées.
-const TEST = new URLSearchParams(location.search).has("test");
+const SESSION_KEY = "duckdle:auth";
+const query = new URLSearchParams(location.search);
+// Contrôles automatiques sur le site publié (?test) : leurs parties ne sont pas comptées.
+const TEST = query.has("test");
 // Sans réseau du tout (tests de bout en bout) : ?offline.
-const OFFLINE = new URLSearchParams(location.search).has("offline");
-// En dessous, un pourcentage ne veut pas dire grand-chose.
-export const MIN_PANEL_ATTEMPTS = 5;
-export const MIN_ARTIST_ATTEMPTS = 20;
+const OFFLINE = query.has("offline");
 
 let clientPromise: Promise<SupabaseClient> | null = null;
 
@@ -27,7 +27,7 @@ export function client(): Promise<SupabaseClient> {
   clientPromise ||= import("@supabase/supabase-js")
     .then(({ createClient }) => {
       const sb = createClient(SUPABASE_URL, SUPABASE_KEY, {
-        auth: { detectSessionInUrl: false, persistSession: true, autoRefreshToken: true, storageKey: "duckdle:auth" },
+        auth: { detectSessionInUrl: false, persistSession: true, autoRefreshToken: true, storageKey: SESSION_KEY },
       });
       watchAuth(sb);
       return sb;
@@ -39,8 +39,19 @@ export function client(): Promise<SupabaseClient> {
   return clientPromise;
 }
 
-// Charge la bibliothèque quand le navigateur souffle, sans retarder l'affichage.
-export function warmUp(): void {
+// Un joueur déjà connecté : la bibliothèque se charge quand le navigateur souffle, sans retarder
+// l'affichage. Les autres n'en ont pas besoin.
+export function resumeSession(): void {
+  let known = false;
+  try {
+    known = localStorage.getItem(SESSION_KEY) !== null;
+  } catch {
+    /* pas de stockage, donc pas de compte */
+  }
+  if (!known) {
+    session.ready = true;
+    return;
+  }
   const go = () => client().catch(() => {});
   if ("requestIdleCallback" in window) requestIdleCallback(go, { timeout: 2500 });
   else setTimeout(go, 800);
@@ -53,84 +64,18 @@ async function rpc(name: string, args: Record<string, unknown> = {}): Promise<an
   return data;
 }
 
-function quietly<T>(promise: Promise<T>, fallback: T): Promise<T> {
-  return promise.catch((error) => {
-    if (!OFFLINE) console.info("Duckdle en ligne :", error?.message || error);
-    return fallback;
-  });
-}
+// ------------------------------------------------------------------ compteur
 
-// ------------------------------------------------------------------ parties et statistiques
-
-export function submitGame({ kind, modeId, day, score, results }: { kind: GameKind; modeId: string; day: string | null; score: number; results: (RoundResult & { elapsed?: number })[] }): Promise<number | null> {
-  const answers = results
-    .filter((r) => !r.skipped)
-    .map((r) => ({ item: r.itemId, artist: r.answer, guess: r.guess || null, correct: !!r.correct, elapsed: Math.round(r.elapsed || 0) }));
-  if (!answers.length) return Promise.resolve(null);
-  const game = { kind, mode: modeId, day: kind === "daily" || kind === "archive" ? day : null, score, lang: lang(), test: TEST, answers };
-  return quietly(rpc("submit_game", { game }), null);
-}
-
-export interface LiveStats { games_24h: number; games_total: number; daily_players: number }
-export interface DailyStats { players: number; average: number; correct: number[]; better_than: number | null }
-export interface PanelStat { item: string; attempts: number; found: number }
-
-export const liveStats = (day: string) => quietly<LiveStats | null>(rpc("live_stats", { day_key: day }), null);
-export const dailyStats = (day: string, score: number | null = null) => quietly<DailyStats | null>(rpc("daily_stats", { day_key: day, my_score: score }), null);
-
-export function panelStats(ids: string[]): Promise<Map<string, PanelStat>> {
-  return quietly(
-    rpc("panel_stats", { items: ids.slice(0, 50) }).then((rows: PanelStat[] | null) => new Map((rows || []).map((r) => [r.item, r]))),
-    new Map(),
-  );
-}
-
-let artistCache: Promise<Map<string, { attempts: number; found: number }>> | null = null;
-export function artistStats(): Promise<Map<string, { attempts: number; found: number }>> {
-  artistCache ||= quietly(
-    rpc("artist_stats").then((rows: { artist: string; attempts: number; found: number }[] | null) => new Map((rows || []).map((r) => [r.artist, r]))),
-    null,
-  ).then((map) => {
-    if (!map) artistCache = null;
-    return map || new Map();
-  });
-  return artistCache;
-}
-
-// Part des joueurs qui ont trouvé une case, quand assez de monde l'a vue (0 à 100).
-export function panelShare(stat: PanelStat | undefined | null): number | null {
-  if (!stat || stat.attempts < MIN_PANEL_ATTEMPTS) return null;
-  return Math.round((100 * stat.found) / stat.attempts);
-}
-
-// ------------------------------------------------------------------ joueurs en ligne
-
-export const live = $state({ online: 0 });
-let presence: Promise<unknown> | null = null;
-
-// Chaque onglet ouvert compte pour un, sans identifiant gardé : une clé tirée au hasard
-// à chaque visite, oubliée à la fermeture.
-export function watchOnline(): void {
-  if (presence || OFFLINE) return;
-  presence = client()
-    .then((sb) => {
-      const key = Math.random().toString(36).slice(2);
-      const channel = sb.channel("duckdle-online", { config: { presence: { key } } });
-      channel.on("presence", { event: "sync" }, () => {
-        live.online = Object.keys(channel.presenceState()).length;
-      });
-      channel.subscribe((status) => {
-        if (status === "SUBSCRIBED" && !document.hidden) channel.track({});
-      });
-      document.addEventListener("visibilitychange", () => {
-        if (document.hidden) channel.untrack();
-        else channel.track({});
-      });
-      return channel;
-    })
-    .catch(() => {
-      presence = null;
-    });
+// Un jeu fini ajoute un à un compteur : quel jeu, quel genre de partie, quelle langue, combien de
+// bonnes réponses. Rien sur le joueur, et rien n'est relu ici.
+export function countPlay(game: GameId, kind: "today" | "past" | "endless", score: number): void {
+  if (OFFLINE || TEST) return;
+  fetch(`${SUPABASE_URL}/rest/v1/rpc/count_play`, {
+    method: "POST",
+    keepalive: true,
+    headers: { apikey: SUPABASE_KEY, "Content-Type": "application/json" },
+    body: JSON.stringify({ game, kind, lang: lang(), score }),
+  }).catch(() => {});
 }
 
 // ------------------------------------------------------------------ comptes
@@ -221,18 +166,26 @@ function watchAuth(sb: SupabaseClient): void {
   });
 }
 
-// Déconnexion : la progression reste dans le compte et quitte cet appareil. Seuls les
-// derniers défis du jour restent notés, pour qu'on ne puisse pas les rejouer en invité.
-export async function signOut(): Promise<void> {
+// Tout ce qui a été joué ici est-il dans le compte ?
+function allSent(): boolean {
   const account = getAccount();
-  if (account.pending.length || account.dirty) await sync();
+  return account.owner === session.user?.id && !account.linking && !account.pending.length && !account.dirty;
+}
+
+// Déconnexion : la progression reste dans le compte et quitte cet appareil. Si elle n'y est pas
+// encore tout entière et que l'envoi échoue, rien ne bouge et la réponse est fausse : effacer
+// l'appareil perdrait ces parties pour de bon.
+export async function signOut(): Promise<boolean> {
+  // Deux essais : un envoi déjà en route peut être parti avant la dernière partie.
+  for (let i = 0; i < 2 && !allSent(); i += 1) await sync();
+  if (!allSent()) return false;
   const sb = await client();
   await sb.auth.signOut({ scope: "local" });
-  rememberPlayed();
   setAccount(null);
   replaceState(blank());
   session.user = null;
   session.sync = "idle";
+  return true;
 }
 
 export async function deleteAccount(): Promise<void> {
@@ -277,7 +230,7 @@ export function sync(): Promise<boolean> {
   return syncing;
 }
 
-// Après chaque partie, une synchronisation un peu plus tard (plusieurs parties d'affilée = un envoi).
+// Après chaque réponse, une synchronisation un peu plus tard (plusieurs réponses d'affilée = un envoi).
 let timer: ReturnType<typeof setTimeout> | undefined;
 onChange(() => {
   if (!session.user) return;

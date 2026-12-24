@@ -1,15 +1,15 @@
 // Synchronisation de la progression avec le compte : fusion sans double comptage.
 //
-// Un appareil rattaché à un compte garde la liste des parties pas encore envoyées. Pour
-// synchroniser, on relit la version en ligne, on y rejoue ces parties, on réunit les défis
+// Un appareil rattaché à un compte garde la liste des réponses pas encore envoyées. Pour
+// synchroniser, on relit la version en ligne, on y ajoute ces réponses, on réunit les jeux
 // joués, puis on écrit seulement si personne n'a écrit entre-temps (sinon on recommence).
 // La première fois, toute la progression invitée de l'appareil s'ajoute au compte.
 
-import { blank, normalize, getState, getAccount, setAccount, replaceState, applyGame, addCounters, mergeMaps } from "./store";
+import { blank, normalize, getState, getAccount, setAccount, replaceState, applyPending, addCounters, mergeMaps } from "./store";
 
 export type Rpc = (name: string, args?: Record<string, unknown>) => Promise<any>;
 
-// Renvoie true si la progression de l'appareil a changé (parties venues d'ailleurs).
+// Renvoie true si la progression de l'appareil a changé (jeux joués ailleurs).
 export async function syncProgress(currentUserId: () => string | null, rpc: Rpc): Promise<boolean> {
   let changed = false;
   for (let attempt = 0; attempt < 4; attempt += 1) {
@@ -17,7 +17,7 @@ export async function syncProgress(currentUserId: () => string | null, rpc: Rpc)
     if (!me) return changed;
     let account = getAccount();
     // Premier lien de cet appareil avec ce compte : toute la progression invitée s'y ajoute.
-    // Le lien est noté tout de suite, pour que les parties finies pendant l'envoi soient gardées.
+    // Le lien est noté tout de suite, pour que ce qui se joue pendant l'envoi soit gardé.
     const linking = account.owner !== me || account.linking;
     if (linking) {
       account = { owner: me, base: null, pending: [], linking: true, dirty: 0 };
@@ -33,17 +33,16 @@ export async function syncProgress(currentUserId: () => string | null, rpc: Rpc)
 
     const merged = remote ? normalize(remote.state) : blank();
     if (linking) addCounters(merged, local);
-    else for (const game of account.pending.slice(0, sent)) applyGame(merged, game);
+    else for (const entry of account.pending.slice(0, sent)) applyPending(merged, entry);
     mergeMaps(merged, local);
     const stamp = await rpc("save_progress", { new_state: merged, base: remote?.updated_at ?? null });
     if (!stamp) continue; // un autre appareil a écrit entre-temps : on relit et on recommence
 
-    // Les parties finies pendant l'envoi restent à envoyer, et s'ajoutent à la version locale,
-    // comme le défi du jour avancé entre-temps.
+    // Ce qui s'est joué pendant l'envoi reste à envoyer, et s'ajoute à la version locale.
     const after = getAccount();
     const later = after.pending.slice(sent);
     const next = normalize(structuredClone(merged));
-    for (const game of later) applyGame(next, game);
+    for (const entry of later) applyPending(next, entry);
     mergeMaps(next, normalize(structuredClone(getState())));
     const stillDirty = after.dirty !== dirty ? after.dirty : 0;
     if (JSON.stringify(next) !== JSON.stringify(getState())) changed = true;

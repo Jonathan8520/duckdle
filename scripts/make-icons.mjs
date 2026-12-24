@@ -31,17 +31,6 @@ function tile({ size = 64, radius = 0.24, inset = 0.7, ring = true } = {}) {
   return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${s} ${s}" width="${s}" height="${s}"><rect width="${s}" height="${s}" rx="${r}" fill="${YELLOW}"/>${ringEl}<g transform="translate(${off} ${off + k * 0.4}) scale(${k})">${foot()}</g></svg>`;
 }
 
-// Icône de raccourci : un pictogramme Lucide sur la tuile.
-function lucide(name) {
-  const src = readFileSync(`${root}node_modules/@lucide/svelte/dist/icons/${name}.svelte`, "utf8");
-  const data = JSON.parse(src.match(/__iconData = (\{.*?\});/s)[1]);
-  return data.node.map(([tag, attrs]) => `<${tag} ${Object.entries(attrs).map(([k, v]) => `${k}="${v}"`).join(" ")}/>`).join("");
-}
-function shortcut(name) {
-  const s = 96;
-  return `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${s} ${s}" width="${s}" height="${s}"><rect width="${s}" height="${s}" fill="${YELLOW}"/><g transform="translate(24 24) scale(2)" fill="none" stroke="${INK}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${lucide(name)}</g></svg>`;
-}
-
 const fonts = `
 @font-face { font-family: Display; src: url("file://${root}node_modules/@fontsource-variable/big-shoulders-display/files/big-shoulders-display-latin-wght-normal.woff2"); font-weight: 100 900; }
 @font-face { font-family: Text; src: url("file://${root}node_modules/@fontsource-variable/atkinson-hyperlegible-next/files/atkinson-hyperlegible-next-latin-wght-normal.woff2"); font-weight: 200 800; }
@@ -64,10 +53,10 @@ const block = (from, to) =>
     .replace(/cx=(\d+)/g, 'cx="$1"');
 const picture = (body) => `<svg viewBox="0 0 160 96" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
 const GAMES = [
-  ["L'intrus", YELLOW, block('{#if id === "odd"}', '{:else if id === "line"}')],
+  ["L'intrus", INK, block('{#if id === "odd"}', '{:else if id === "line"}')],
   ["Avant, après", "#55c3e4", block('{:else if id === "line"}', '{:else if id === "title"}')],
   ["Le bon titre", "#f48cb8", block('{:else if id === "title"}', "{:else}")],
-  ["Le grand défi", INK, block("{:else}", "{/if}\n</svg>")],
+  ["Qui a dessiné ?", YELLOW, block("{:else}", "{/if}\n</svg>")],
 ];
 const og = `<!doctype html><html><head><meta charset="utf-8"><style>${fonts}
 * { box-sizing: border-box; margin: 0; }
@@ -109,8 +98,6 @@ await png(tile({ size: 512, radius: 0.24, inset: 0.66 }), 512, "icon-512.png");
 // Plein cadre : iOS et les icônes adaptatives d'Android découpent eux-mêmes.
 await png(tile({ size: 512, radius: 0, inset: 0.62, ring: false }), 180, "apple-touch-icon.png");
 await png(tile({ size: 512, radius: 0, inset: 0.48, ring: false }), 512, "icon-maskable-512.png");
-await png(shortcut("calendar-days"), 96, "shortcut-daily.png");
-await png(shortcut("brush"), 96, "shortcut-atelier.png");
 
 await page.setViewportSize({ width: 1200, height: 630 });
 // Page écrite sur disque : les polices locales (file://) ne se chargent pas depuis about:blank.

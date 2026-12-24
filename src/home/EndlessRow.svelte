@@ -1,8 +1,7 @@
 <script lang="ts">
-  // Les parties sans fin : les mêmes petits jeux, trois vies, un record à battre.
+  // Les parties sans fin : les mêmes jeux, trois vies, un record à battre.
   import InfinityIcon from "@lucide/svelte/icons/infinity";
-  import { MINIS } from "../lib/minis";
-  import { inkOf } from "../lib/edition";
+  import { GAMES } from "../lib/edition";
   import { getState } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
   import { href } from "../lib/router.svelte";
@@ -20,9 +19,9 @@
     <p>{t("endless.lede")}</p>
   </div>
   <ul>
-    {#each MINIS as id (id)}
+    {#each GAMES as { id, ink } (id)}
       <li>
-        <a class="run {inkOf(id)}" href={href(id, "sans-fin")}>
+        <a class="run {ink}" href={href(id, "sans-fin")}>
           <span class="mark"><InfinityIcon size={24} strokeWidth={2.6} aria-hidden="true" /></span>
           <span class="what">
             <span class="name">{t(`mini.${id}.name`)}</span>
@@ -76,6 +75,10 @@
     background: var(--print);
     color: var(--on-print);
   }
+  .k {
+    --print: var(--print-k);
+    --on-print: var(--on-print-k);
+  }
   .y {
     --print: var(--print-y);
   }
@@ -103,12 +106,17 @@
   }
   @media (hover: hover) {
     .run:hover {
-      background: color-mix(in srgb, var(--print) 28%, var(--surface));
+      background: var(--paper-2);
     }
   }
-  @media (min-width: 720px) {
+  @media (min-width: 560px) and (max-width: 999px) {
     ul {
-      grid-template-columns: repeat(3, minmax(0, 1fr));
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+    }
+  }
+  @media (min-width: 1000px) {
+    ul {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
       gap: 16px;
     }
     .run {

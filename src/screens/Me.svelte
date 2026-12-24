@@ -1,24 +1,25 @@
 <script lang="ts">
-  // Profil : le compte (connexion par pseudo, synchronisation), la langue, l'apparence et
-  // les pages d'aide.
+  // Moi : la série, les jeux, les dessinateurs reconnus ; puis la sauvegarde (un compte par pseudo),
+  // la langue, l'apparence et l'aide.
   import Globe from "@lucide/svelte/icons/globe";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
   import CircleHelp from "@lucide/svelte/icons/circle-question-mark";
   import SunMoon from "@lucide/svelte/icons/sun-moon";
-  import ArrowUpRight from "@lucide/svelte/icons/arrow-up-right";
-  import CodeXml from "@lucide/svelte/icons/code-xml";
   import LogOut from "@lucide/svelte/icons/log-out";
   import Cloud from "@lucide/svelte/icons/cloud";
   import CloudOff from "@lucide/svelte/icons/cloud-off";
   import RefreshCw from "@lucide/svelte/icons/refresh-cw";
+  import Avatar from "../ui/Avatar.svelte";
   import Button from "../ui/Button.svelte";
   import LanguageSheet from "../shell/LanguageSheet.svelte";
   import { session, pseudoOf, accountsOpen, signIn, signUp, signOut, deleteAccount, sync, PASSWORD_MIN, pseudoKey } from "../lib/online.svelte";
-  import { getState, getAccount } from "../lib/store";
-  import { progress } from "../lib/progress.svelte";
+  import { GAMES, inkCount, inksOf, tally } from "../lib/edition";
+  import { loadArtists, type People } from "../lib/data.svelte";
+  import { bestStreak, getState, getAccount } from "../lib/store";
+  import { progress, streak } from "../lib/progress.svelte";
+  import { previousDay } from "../lib/dates";
   import { appearance, setTheme, askConfirm, toast, type Theme } from "../lib/ui.svelte";
-  import { href } from "../lib/router.svelte";
-  import { t, langName } from "../lib/i18n.svelte";
+  import { t, langName, formatNumber } from "../lib/i18n.svelte";
 
   let languages = $state(false);
   let open = $state<boolean | null>(null);
@@ -26,14 +27,47 @@
   let note = $state("");
   let pseudo = $state("");
   let password = $state("");
-  let creating = $state(false);
+  // Tout le monde est nouveau, ou presque : Entrée crée le compte.
+  let creating = $state(true);
 
   const user = $derived(session.user);
   // Compte lié à cet appareil mais session pas encore relue : pas de formulaire trompeur.
   const pending = $derived(!user && Boolean(getAccount().owner) && !session.ready);
-  const games = $derived.by(() => {
+
+  // Ce qu'on a joué.
+  const saved = $derived.by(() => {
     progress.version;
-    return Object.values(getState().modes).reduce((total, m) => total + (m.played || 0), 0);
+    return getState();
+  });
+  const days = $derived(streak());
+  const best = $derived.by(() => {
+    progress.version;
+    return Math.max(days, bestStreak(previousDay));
+  });
+  const printed = $derived(Object.keys(saved.minis).filter((day) => inkCount(inksOf(day)) === 4).length);
+  const games = $derived(
+    GAMES.map(({ id, ink }) => ({ id, ink, ...tally(Object.values(saved.minis).flatMap((day) => day[id]?.marks ?? [])), record: saved.arcade[id] ?? 0 })),
+  );
+  const played = $derived(games.some((game) => game.total || game.record));
+
+  let people = $state.raw<People>({});
+  $effect(() => {
+    loadArtists()
+      .then((p) => (people = p))
+      .catch(() => {});
+  });
+  // Ceux qu'on reconnaît, ceux qui piègent. Classement prudent : 4 sur 4 ne passe pas devant 29 sur
+  // 30. Un dessinateur sorti du jeu depuis (plus de nom connu) n'apparaît plus.
+  const eye = $derived.by(() => {
+    const ranked = Object.entries(saved.artists)
+      .filter(([code, a]) => a.seen >= 3 && people[code])
+      .map(([code, a]) => ({ code, rate: a.right / a.seen, score: (a.right + 1) / (a.seen + 2) }))
+      .sort((a, b) => b.score - a.score);
+    const lists = [
+      { title: "me.best", good: true, list: ranked.filter((e) => e.rate >= 0.6).slice(0, 5) },
+      { title: "me.worst", good: false, list: ranked.filter((e) => e.rate < 0.5).reverse().slice(0, 5) },
+    ];
+    return lists.filter((l) => l.list.length);
   });
 
   $effect(() => {
@@ -47,7 +81,7 @@
 
   async function submit(event: SubmitEvent): Promise<void> {
     event.preventDefault();
-    creating = (event.submitter as HTMLButtonElement | null)?.value === "up";
+    creating = (event.submitter as HTMLButtonElement | null)?.value !== "in";
     note = "";
     if (!pseudoKey(pseudo)) {
       note = t(creating ? "account.bad_pseudo" : "account.wrong");
@@ -73,8 +107,8 @@
   async function leave(): Promise<void> {
     const ok = await askConfirm({ title: t("account.sign_out_title"), text: t("account.sign_out_text"), confirm: t("account.sign_out"), cancel: t("common.cancel") });
     if (!ok) return;
-    await signOut().catch(() => {});
-    toast(t("account.signed_out"));
+    const left = await signOut().catch(() => false);
+    toast(t(left ? "account.signed_out" : "account.not_sent"), { tone: left ? "info" : "bad", ms: left ? 2800 : 6000 });
   }
 
   async function remove(): Promise<void> {
@@ -110,12 +144,53 @@
 
 <div class="page">
   <header class="head">
-    <h1 class="title">{t("tab.profile")}</h1>
+    <h1 class="title">{t("tab.me")}</h1>
   </header>
 
   <div class="board">
+    <div class="column">
+      <section class="block" aria-label={t("streak.title")}>
+        <dl class="figures">
+          <div><dt>{t("me.streak", { n: days })}</dt><dd class="display num">{formatNumber(days)}</dd></div>
+          <div><dt>{t("me.best_streak")}</dt><dd class="display num">{formatNumber(best)}</dd></div>
+          <div><dt>{t("me.printed", { n: printed })}</dt><dd class="display num">{formatNumber(printed)}</dd></div>
+        </dl>
+        {#if !days}<p class="muted">{t("me.empty")}</p>{/if}
+      </section>
+
+      {#if played}
+        <section class="block" aria-labelledby="games-title">
+          <h2 id="games-title" class="section-title">{t("me.games")}</h2>
+          <ul class="rows">
+            {#each games as game (game.id)}
+              <li class="row static">
+                <i class="ink {game.ink}" aria-hidden="true"></i>
+                <span class="label">{t(`mini.${game.id}.name`)}</span>
+                <span class="value num">
+                  {#if game.total}{t("mini.score", { n: game.n, total: game.total })}{/if}
+                  {#if game.record}<br />{t("me.record", { n: game.record })}{/if}
+                </span>
+              </li>
+            {/each}
+          </ul>
+        </section>
+      {/if}
+
+      {#each eye as { title, good, list } (title)}
+        <section class="block" aria-label={t(title)}>
+          <h2 class="section-title">{t(title)}</h2>
+          <ul class="rows">
+            {#each list as e (e.code)}
+              <li class="row static"><Avatar artist={people[e.code]} size={34} /><span class="label">{people[e.code].name}</span><b class="num" class:good>{t("me.percent", { n: Math.round(100 * e.rate) })}</b></li>
+            {/each}
+          </ul>
+        </section>
+      {/each}
+    </div>
+
+    <div class="column">
     <section class="block account" aria-labelledby="account-title">
-      <h2 id="account-title" class="section-title">{t("account.title")}</h2>
+      <h2 id="account-title" class="section-title">{t(user ? "account.title" : "account.save")}</h2>
       {#if user}
         <div class="card">
           <span class="initial display" aria-hidden="true">{pseudoOf(user).charAt(0).toLocaleUpperCase()}</span>
@@ -123,7 +198,7 @@
             <p class="name">{pseudoOf(user)}</p>
             <p class="sync" role="status">
               {#if session.sync === "error"}<CloudOff size={15} strokeWidth={2.4} aria-hidden="true" />{:else}<Cloud size={15} strokeWidth={2.4} aria-hidden="true" />{/if}
-              {syncText || t("account.progress", { n: games })}
+              {syncText || t("account.synced")}
             </p>
           </div>
           {#if session.sync === "error"}
@@ -132,12 +207,6 @@
             </button>
           {/if}
         </div>
-        <!-- La ligne du dessus montre déjà les parties tant que rien d'autre n'est à dire. -->
-        {#if session.sync === "error"}
-          <p class="muted">{t("account.progress_local", { n: games })}</p>
-        {:else if syncText}
-          <p class="muted">{t("account.progress", { n: games })}</p>
-        {/if}
         <div class="buttons">
           <Button variant="outline" icon={LogOut} onclick={leave}>{t("account.sign_out")}</Button>
         </div>
@@ -159,8 +228,8 @@
           </div>
           {#if note}<p class="note" role="alert">{note}</p>{/if}
           <div class="buttons">
-            <Button type="submit" variant="primary" value="in" busy={busy && !creating}>{t("account.sign_in")}</Button>
-            <Button type="submit" variant="outline" value="up" busy={busy && creating}>{t("account.sign_up")}</Button>
+            <Button type="submit" variant="primary" value="up" busy={busy && creating}>{t("account.sign_up")}</Button>
+            <Button type="submit" variant="outline" value="in" busy={busy && !creating}>{t("account.sign_in")}</Button>
           </div>
           <p class="muted small">{t("account.rules", { n: PASSWORD_MIN })}</p>
         </form>
@@ -191,29 +260,16 @@
             {/each}
           </div>
         </li>
-      </ul>
-    </section>
-
-    <section class="block" aria-labelledby="about-title">
-      <h2 id="about-title" class="section-title">{t("settings.about")}</h2>
-      <ul class="rows">
         <li>
-          <a class="row" href={href("help")}>
+          <a class="row" href="#/aide">
             <CircleHelp size={20} strokeWidth={2.25} aria-hidden="true" />
             <span class="label">{t("nav.help")}</span>
             <ChevronRight size={20} strokeWidth={2.25} aria-hidden="true" />
           </a>
         </li>
-        <li>
-          <a class="row" href="https://github.com/jonathan8520/duckdle" target="_blank" rel="noopener">
-            <CodeXml size={20} strokeWidth={2.25} aria-hidden="true" />
-            <span class="label">{t("settings.source")}</span>
-            <span class="value">GitHub</span>
-            <ArrowUpRight size={20} strokeWidth={2.25} aria-hidden="true" />
-          </a>
-        </li>
       </ul>
     </section>
+    </div>
   </div>
 </div>
 
@@ -248,7 +304,6 @@
     .board {
       display: grid;
       grid-template-columns: repeat(2, minmax(0, 1fr));
-      grid-template-rows: auto 1fr;
       column-gap: 48px;
       align-items: start;
     }
@@ -256,7 +311,6 @@
       min-width: 0;
     }
     .account {
-      grid-row: span 2;
       container-type: inline-size;
     }
     .pitch,
@@ -271,6 +325,60 @@
       grid-template-columns: repeat(2, minmax(0, 1fr));
       column-gap: 16px;
     }
+  }
+  .figures {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    border-bottom: var(--line) solid var(--ink);
+  }
+  .figures > div {
+    display: flex;
+    flex-direction: column-reverse;
+    justify-content: flex-end;
+    gap: 2px;
+    padding: 0 12px 12px;
+    border-left: var(--line) solid var(--rule);
+  }
+  .figures > div:first-child {
+    padding-left: 0;
+    border-left: 0;
+  }
+  dd {
+    font-size: 48px;
+    line-height: 0.95;
+  }
+  dt {
+    color: var(--ink-2);
+    font-size: 14px;
+    font-weight: 700;
+    line-height: 1.25;
+  }
+  .ink {
+    flex: none;
+    width: 18px;
+    height: 18px;
+    border: 2px solid var(--ink);
+    border-radius: 50%;
+  }
+  .k {
+    background: var(--print-k);
+  }
+  .c {
+    background: var(--print-c);
+  }
+  .m {
+    background: var(--print-m);
+  }
+  .y {
+    background: var(--print-y);
+  }
+  .row b {
+    font-family: var(--f-display);
+    font-size: 22px;
+    font-weight: 800;
+  }
+  .row .good {
+    color: var(--blue);
   }
   .section-title {
     margin-bottom: 12px;
@@ -436,6 +544,9 @@
   }
   .value {
     color: var(--ink-2);
+    font-size: 15px;
+    line-height: 1.35;
+    text-align: right;
   }
   .row > :global(svg:last-child) {
     color: var(--ink-3);

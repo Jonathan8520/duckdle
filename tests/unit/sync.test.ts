@@ -2,7 +2,6 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import * as store from "../../src/lib/store";
 import { syncProgress, type Rpc } from "../../src/lib/sync";
-import type { GameRecord, RoundResult } from "../../src/lib/store";
 
 let remote: { state: any; updated_at: string } | null = null;
 let clock = 0;
@@ -41,9 +40,10 @@ function use(name: string): void {
   current = name;
   store.replaceState(JSON.parse(localStorage.getItem(store.KEY) || "null"));
 }
-const round = (score: number): RoundResult => ({ itemId: `i${score}`, answer: "Cas", guess: "Cas", correct: score > 0, timeout: false, base: 100, bonus: 60 });
-const game = (score: number, day: string | null = null, kind: GameRecord["kind"] = "mode"): GameRecord => ({ kind, mode: "it", day, score, results: [round(score)] });
-const played = () => store.getState().modes.it?.played || 0;
+// Une réponse à « Qui a dessiné ? » : le seul compteur qu'il faut additionner sans se tromper.
+const answer = () => store.recordAnswer("Cas", true);
+const count = (state = store.getState()) => state.artists.Cas?.seen ?? 0;
+const online = () => count(remote!.state);
 const me = () => "user-1";
 
 describe("synchronisation de la progression", () => {
@@ -51,41 +51,42 @@ describe("synchronisation de la progression", () => {
 
   it("fusionne deux appareils sans perte ni doublon", async () => {
     use("A");
-    store.recordGame(game(100));
-    store.recordGame(game(150, "2026-10-11", "daily"));
+    answer();
+    answer();
+    store.saveMini("2026-12-24", "odd", { marks: ["ok", "ok", "ok", "ok", "ok"] });
     await syncProgress(me, rpc);
-    expect(remote!.state.modes.it.played).toBe(2);
-    expect(played()).toBe(2);
+    expect(online()).toBe(2);
+    expect(count()).toBe(2);
     expect(store.getAccount().owner).toBe("user-1");
 
     use("B");
-    store.recordGame(game(50));
+    answer();
     await syncProgress(me, rpc);
-    expect(remote!.state.modes.it.played).toBe(3);
-    expect(store.getState().daily["2026-10-11"]).toBeTruthy();
+    expect(online()).toBe(3);
+    expect(store.getState().minis["2026-12-24"].odd).toBeTruthy();
 
     use("A");
-    store.recordGame(game(200));
+    answer();
     expect(store.getAccount().pending).toHaveLength(1);
     await syncProgress(me, rpc);
-    expect(remote!.state.modes.it.played).toBe(4);
-    expect(played()).toBe(4);
+    expect(online()).toBe(4);
+    expect(count()).toBe(4);
     await syncProgress(me, rpc);
-    expect(remote!.state.modes.it.played).toBe(4);
+    expect(online()).toBe(4);
 
     use("B");
     await syncProgress(me, rpc);
-    expect(played()).toBe(4);
+    expect(count()).toBe(4);
   });
 
   it("survit aux écritures concurrentes", async () => {
-    store.recordGame(game(10));
+    answer();
     hooks.afterLoad = async () => {
       hooks.afterLoad = null;
       const saved = snapshot();
       const st = store.getState();
       use("A");
-      store.recordGame(game(20));
+      answer();
       await syncProgress(me, rpc);
       devices.A = snapshot();
       restore(saved);
@@ -93,71 +94,57 @@ describe("synchronisation de la progression", () => {
       store.replaceState(st);
     };
     await syncProgress(me, rpc);
-    expect(remote!.state.modes.it.played).toBe(6);
-    expect(played()).toBe(6);
+    expect(online()).toBe(6);
+    expect(count()).toBe(6);
 
-    store.recordGame(game(30));
+    answer();
     hooks.afterLoad = async () => {
       hooks.afterLoad = null;
-      store.recordGame(game(40));
+      answer();
     };
     await syncProgress(me, rpc);
-    expect(remote!.state.modes.it.played).toBe(8);
-    expect(played()).toBe(8);
+    expect(online()).toBe(8);
+    expect(count()).toBe(8);
     expect(store.getAccount().pending).toHaveLength(0);
     expect(await syncProgress(me, rpc)).toBe(false);
   });
 
-  it("envoie un défi commencé puis abandonné", async () => {
-    const started = "2026-10-13";
-    const first: RoundResult[] = [{ itemId: "x", answer: "Cas", guess: "Cas", correct: true, timeout: false, base: 100, bonus: 40 }];
+  it("envoie un jeu commencé, et la suite jouée pendant l'envoi", async () => {
+    const day = "2026-12-25";
     use("A");
-    store.saveDailyProgress(started, { mode: "it", results: [], started: 0 });
-    store.saveDailyProgress(started, { mode: "it", results: first, started: 1 });
-    expect(store.getAccount().dirty).toBeTruthy();
+    store.saveMini(day, "line", { marks: ["ok"] });
+    expect(store.getAccount().dirty).toBe(1);
     await syncProgress(me, rpc);
-    expect(remote!.state.daily[started]?.partial).toBe(true);
+    expect(remote!.state.minis[day].line.marks).toHaveLength(1);
     expect(store.getAccount().dirty).toBe(0);
     use("B");
     await syncProgress(me, rpc);
-    expect(store.dailyResult(started)?.marks).toHaveLength(1);
+    expect(store.getState().minis[day].line?.marks).toHaveLength(1);
 
     use("A");
+    store.saveMini(day, "line", { marks: ["ok", "ko"] });
     hooks.afterLoad = async () => {
       hooks.afterLoad = null;
-      store.saveDailyProgress(started, { mode: "it", results: [...first, { ...first[0], itemId: "y" }], started: 2 });
+      store.saveMini(day, "line", { marks: ["ok", "ko", "ok"] });
     };
-    store.saveDailyProgress(started, { mode: "it", results: first, started: 1 });
     await syncProgress(me, rpc);
-    expect(store.getState().daily[started].marks).toHaveLength(2);
-    expect(remote!.state.daily[started].marks).toHaveLength(2);
+    expect(store.getState().minis[day].line?.marks).toHaveLength(3);
+    expect(remote!.state.minis[day].line.marks).toHaveLength(3);
     expect(store.getAccount().dirty).toBe(0);
-    use("B");
-    store.recordGame(game(5));
-    await syncProgress(me, rpc);
   });
 
-  it("ne laisse pas rejouer le défi du jour", async () => {
-    const today = "2026-10-12";
+  it("envoie encore une partie de l'ancien jeu restée en attente", async () => {
     use("A");
-    store.recordGame(game(300, today, "daily"));
-    expect(await syncProgress(me, rpc)).toBe(true);
-    use("B");
-    expect(store.dailyResult(today)).toBeNull();
-    expect(await syncProgress(me, rpc)).toBe(true);
-    expect(store.dailyResult(today)?.score).toBe(300);
-    // Déconnexion : progression vidée, défi du jour toujours noté.
-    store.rememberPlayed();
-    store.setAccount(null);
-    store.replaceState(store.blank());
-    expect(played()).toBe(0);
-    expect(store.dailyResult(today)?.score).toBe(300);
-    // Un autre compte sur le même appareil garde son propre défi.
-    store.setAccount({ owner: "user-2", base: null, pending: [] });
-    expect(store.dailyResult(today)).toBeNull();
-    store.setAccount(null);
-    use("A");
-    store.setAccount(null);
-    expect(store.dailyResult(today)?.score).toBe(300);
+    const before = online();
+    const old: store.OldGame = {
+      kind: "daily", mode: "it", day: "2026-12-20", score: 260,
+      results: [{ itemId: "i1", answer: "Cas", guess: "Cas", correct: true, base: 100, bonus: 60 }, { itemId: "i2", answer: "RSc", guess: "Cas", correct: false, base: 0, bonus: 0 }],
+    };
+    store.setAccount({ ...store.getAccount(), pending: [old] });
+    await syncProgress(me, rpc);
+    expect(online()).toBe(before + 1);
+    expect(remote!.state.modes.it.played).toBe(1);
+    expect(remote!.state.daily["2026-12-20"]).toMatchObject({ score: 260, marks: ["fast", "ko"] });
+    expect(store.getAccount().pending).toHaveLength(0);
   });
 });

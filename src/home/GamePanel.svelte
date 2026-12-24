@@ -3,7 +3,8 @@
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import GameArt from "./GameArt.svelte";
   import Marks from "../ui/Marks.svelte";
-  import type { GameId, Ink } from "../lib/edition";
+  import type { GameId } from "../lib/minis";
+  import type { Ink } from "../lib/edition";
   import type { Mark } from "../lib/store";
   import { t } from "../lib/i18n.svelte";
 
@@ -15,16 +16,11 @@
     marks: Mark[];
     total: number;
     done: boolean;
-    // Ce que le résultat dit en chiffres (« 4 sur 5 », « 1 240 pts »).
-    result?: string;
-    // Précision sous la règle (thème du grand défi).
-    note?: string;
-    // Le bouton relance une partie entière (grand défi d'une édition passée) au lieu de montrer
-    // ou de reprendre celle qu'on a jouée.
-    again?: boolean;
+    // « 4 sur 5 ».
+    result: string;
   }
-  let { id, ink, href, marks, total, done, result = "", note = "", again = false }: Props = $props();
-  const action = $derived(again && done ? t("end.replay") : done ? t("mini.review") : marks.length && !again ? t("game.resume") : t("common.play"));
+  let { id, ink, href, marks, total, done, result }: Props = $props();
+  const action = $derived(done ? t("mini.review") : marks.length ? t("game.resume") : t("common.play"));
 </script>
 
 <a class="panel {ink}" class:done {href} data-game={id}>
@@ -34,7 +30,7 @@
     {#if done}
       <span class="result num">{result}</span>
     {:else}
-      <span class="rule">{t(`mini.${id}.rule`)}{#if note}<span class="note">{" "}{note}</span>{/if}</span>
+      <span class="rule">{t(`mini.${id}.rule`)}</span>
     {/if}
   </span>
   <span class="foot">
@@ -111,9 +107,6 @@
   .rule {
     font-size: 13.5px;
     line-height: 1.28;
-  }
-  .note {
-    font-weight: 800;
   }
   .result {
     font-size: 17px;

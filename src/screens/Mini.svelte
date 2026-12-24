@@ -1,5 +1,5 @@
 <script lang="ts">
-  // Un petit jeu : celui du jour, celui d'une édition passée, ou une partie sans fin (trois vies).
+  // Un jeu : celui du jour, celui d'une édition passée, ou une partie sans fin (trois vies).
   // Cet écran tient la partie (manches, vies, enregistrement) ; chaque jeu ne montre qu'une manche.
   import { tick, untrack } from "svelte";
   import X from "@lucide/svelte/icons/x";
@@ -11,36 +11,40 @@
   import Odd from "../minis/Odd.svelte";
   import Line from "../minis/Line.svelte";
   import Title from "../minis/Title.svelte";
+  import Artist from "../minis/Artist.svelte";
   import MiniEnd from "../minis/MiniEnd.svelte";
   import Marks from "../ui/Marks.svelte";
   import Button from "../ui/Button.svelte";
   import Empty from "../ui/Empty.svelte";
-  import { allPeople, loadMode, loadTitles, titleMap, toItem, type ItemRow, type People } from "../lib/data.svelte";
-  import { LIVES, lineCard, lineGame, makePool, oddRound, playableTitle, rightSlots, titleRound, type MiniId, type OddRound, type Pool, type TitleRound } from "../lib/minis";
-  import { MINI_TOTAL, inkOf, loadEdition, miniResult, peopleOf } from "../lib/edition";
-  import { getState, saveArcade, saveMini, type Mark } from "../lib/store";
+  import { loadArtists, loadTitles, titleOf } from "../lib/data.svelte";
+  import { endlessDraw, type Draw } from "../lib/endless";
+  import { LIVES, ROUNDS, rightSlots, type GameId, type Row } from "../lib/minis";
+  import { gameResult, hasEdition, inkOf, loadEdition, tally } from "../lib/edition";
+  import { getState, recordAnswer, saveArcade, saveMini, type Mark } from "../lib/store";
+  import { countPlay } from "../lib/online.svelte";
   import { dayKey, isDayKey } from "../lib/dates";
   import { imageSources } from "../lib/images";
-  import { pageSlide } from "../lib/slides";
-  import { randomSeed, rngFrom } from "../lib/rng";
-  import { goBack, setGuard, type Route } from "../lib/router.svelte";
+  import { answerOf, pagesOf, type Round } from "../lib/rounds";
+  import { captions, pageSlide, type Caption } from "../lib/slides";
+  import { go, goBack, setGuard, type Route } from "../lib/router.svelte";
   import { askConfirm, confirmState, haptic, openGallery, gallery, shell } from "../lib/ui.svelte";
   import { t, lang, orOffline, formatNumber } from "../lib/i18n.svelte";
 
   let { route }: { route: Route } = $props();
-  const id = untrack(() => route.name) as MiniId;
+  const id = untrack(() => route.name) as GameId;
   const endless = untrack(() => route.arg) === "sans-fin";
   const today = dayKey();
   const day = untrack(() => (isDayKey(route.arg) ? route.arg : today));
   const late = day !== today;
+  const total = ROUNDS[id];
 
-  type Round = { kind: "odd"; data: OddRound } | { kind: "title"; data: TitleRound } | { kind: "line"; card: ItemRow };
   let status = $state<"loading" | "playing" | "done" | "missing" | "failed">("loading");
-  let people = $state.raw<People>({});
   let rounds = $state.raw<Round[]>([]);
   // Avant, après : les planches déjà rangées.
-  let placed = $state.raw<ItemRow[]>([]);
+  let placed = $state.raw<Row[]>([]);
   let marks = $state.raw<Mark[]>([]);
+  // Réponse donnée à chaque manche. null : planche passée.
+  let picks = $state.raw<(number | null)[]>([]);
   let chosen = $state<number | null>(null);
   // Les planches de la manche sont là (ou déclarées introuvables) : on peut répondre. Avant, un
   // toucher sur un cadre encore vide compterait comme une réponse.
@@ -51,76 +55,62 @@
   let record = $state(0);
   // La partie vient de se finir sous les yeux du joueur (et non : résultat qu'on revient voir).
   let fresh = $state(false);
+  // Manche où l'écran s'est ouvert : la règle s'affiche sur celle-là, même en reprenant une partie.
+  let opened = $state(0);
+  // Le bon titre se joue dans la langue où il a été commencé, même si le joueur en change.
+  let played = $state(lang() as string);
+  let nameOf = $state.raw<(code: string) => string>((code) => code);
+  let caption = $state.raw<Caption>(captions(titleOf, (code) => code));
 
-  const total = MINI_TOTAL[id];
-  const round = $derived(rounds[marks.length - (chosen === null ? 0 : 1)] ?? null);
+  const at = $derived(marks.length - (chosen === null ? 0 : 1));
+  const round = $derived(rounds[at] ?? null);
   const lives = $derived(LIVES - marks.filter((m) => m === "ko").length);
   const over = $derived(endless ? lives <= 0 : marks.length >= total);
-  const score = $derived(marks.filter((m) => m === "ok").length);
+  const score = $derived(tally(marks).n);
 
   // Parties sans fin : les manches se tirent au fur et à mesure, un peu en avance.
-  let pool: Pool | null = null;
-  const rnd = rngFrom(randomSeed());
-  // Histoires déjà montrées : une planche dont on a dit le dessinateur ne revient pas.
-  const seen = new Set<string>();
-  const unseen = (from: Pool): Pool => (seen.size ? makePool(from.items, from.weights, seen) : from);
-  function draw(): Round | null {
-    if (!pool) return null;
-    if (id === "odd") {
-      // Les premières manches se voient de loin, ensuite il faut regarder le trait.
-      const level = rounds.length < 3 ? 0 : 1;
-      let data = oddRound(unseen(pool), rnd, level);
-      if (!data) {
-        // Toutes les planches possibles sont passées : elles peuvent revenir.
-        seen.clear();
-        data = oddRound(pool, rnd, level);
-      }
-      for (const row of data?.items ?? []) seen.add(row[1]);
-      return data && { kind: "odd", data };
-    }
-    if (id === "title") {
-      const code = lang();
-      const map = titleMap();
-      const data = titleRound(pool, rnd, (row) => playableTitle(row, code, map), new Set(), seen);
-      if (data) seen.add(data.item[1]);
-      return data && { kind: "title", data };
-    }
-    const cards = [...placed, ...rounds.slice(marks.length).flatMap((r) => (r.kind === "line" ? [r.card] : []))];
-    const card = lineCard(pool, cards, rnd, Math.max(1, 14 - 2 * cards.length));
-    return card && { kind: "line", card };
-  }
+  let draw: Draw | null = null;
   function ahead(): void {
-    while (rounds.length < marks.length + 2) {
-      const next = draw();
+    while (draw && rounds.length < marks.length + 2) {
+      const cards = [...placed, ...rounds.slice(marks.length).flatMap((r) => (r.kind === "line" ? [r.card] : []))];
+      const next = draw(rounds.length, cards);
       if (!next) break;
       rounds = [...rounds, next];
     }
   }
 
   async function start(): Promise<void> {
+    // Lien vers un jour sans édition, ou pas encore venu : l'édition du jour.
+    if (!endless && (!hasEdition(day) || day > today)) return go("#/", { replace: true });
     status = "loading";
     try {
-      const [everyone] = await Promise.all([allPeople(), loadTitles()]);
-      people = everyone;
-      record = getState().arcade[id] ?? 0;
       if (endless) {
-        const source = id === "odd" ? (rnd() < 0.5 ? "canards" : "souris") : "tous";
-        const mode = await loadMode(source);
-        pool = makePool(mode.items, new Map(mode.artists.map((code, i) => [code, mode.weights?.[i] ?? 1])));
-        if (id === "line") placed = lineGame(pool, rnd, 1);
+        const [people, tool] = await Promise.all([loadArtists(), endlessDraw(id, lang())]);
+        void loadTitles();
+        nameOf = (code) => people[code]?.name ?? code;
+        caption = captions(titleOf, nameOf);
+        draw = tool.draw;
+        placed = tool.first ? [tool.first] : [];
+        record = getState().arcade[id] ?? 0;
         ahead();
         if (!rounds.length) throw new Error("aucune manche");
       } else {
         const edition = await loadEdition(day);
-        if (!edition || day > today) {
+        if (!edition) {
           status = "missing";
           return;
         }
-        people = peopleOf(everyone, edition);
+        nameOf = (code) => edition.names[code] ?? code;
+        caption = captions((story) => (edition.titles[lang()] ?? edition.titles.en)[story] ?? "", nameOf);
+        const known = again ? null : gameResult(day, id);
+        played = known?.lang && edition.title[known.lang] ? known.lang : edition.title[lang()] ? lang() : "en";
         if (id === "odd") rounds = edition.odd.map((data) => ({ kind: "odd", data }));
-        else if (id === "title") rounds = (edition.title[lang()] ?? edition.title.en).map((data) => ({ kind: "title", data }));
+        else if (id === "title") rounds = edition.title[played].map((data) => ({ kind: "title", data }));
+        else if (id === "artist") rounds = edition.artist.map((data) => ({ kind: "artist", data }));
         else rounds = edition.line.slice(1).map((card) => ({ kind: "line", card }));
-        marks = again ? [] : (miniResult(day, id)?.marks ?? []);
+        marks = known?.marks ?? [];
+        picks = known?.picks ?? [];
+        opened = marks.length;
         if (id === "line") placed = edition.line.slice(0, 1 + marks.length);
       }
       status = over ? "done" : "playing";
@@ -143,25 +133,27 @@
 
   // Les planches de la manche suivante arrivent pendant qu'on lit la réponse.
   $effect(() => {
-    const next = rounds[marks.length + (chosen === null ? 1 : 0)];
+    const next = rounds[at + 1];
     if (!next || status !== "playing") return;
-    const rows = next.kind === "odd" ? next.data.items : [next.kind === "title" ? next.data.item : next.card];
-    for (const row of rows) {
+    for (const row of pagesOf(next)) {
       const img = new Image();
       img.referrerPolicy = "no-referrer";
-      img.src = imageSources(row[3])[0];
+      img.src = imageSources(row[2])[0];
     }
   });
 
   function answer(choice: number, correct: boolean): void {
     if (chosen !== null || !round || !ready) return;
+    if (round.kind === "artist") recordAnswer(round.data.options[round.data.answer], correct);
+    // Les deux ensemble : la manche affichée se compte sur les réponses et sur le choix en cours.
+    push(correct ? "ok" : "ko", choice);
     chosen = choice;
-    push(correct ? "ok" : "ko");
     haptic(correct ? 14 : [24, 50, 24]);
   }
-  function push(mark: Mark): void {
+  function push(mark: Mark, pick: number | null): void {
     marks = [...marks, mark];
-    if (!endless) saveMini(day, id, marks, late);
+    picks = [...picks, pick];
+    if (!endless) saveMini(day, id, { marks, late, ...(picks.length === marks.length ? { picks } : {}), ...(id === "title" ? { lang: played } : {}) });
     // Le record compte dès qu'il tombe : quitter la partie ne le perd pas.
     else if (mark === "ok") saveArcade(id, score);
   }
@@ -179,8 +171,7 @@
   }
   // … ou la manche se passe, sans compter comme une erreur.
   function skip(): void {
-    push("skip");
-    chosen = null;
+    push("skip", null);
     advance();
   }
   function advance(): void {
@@ -191,27 +182,26 @@
       fresh = true;
       status = "done";
       window.scrollTo({ top: 0 });
+      countPlay(id, endless ? "endless" : late ? "past" : "today", score);
     } else if (endless) ahead();
     // Le bouton « suivant » vient de disparaître : la main passe à la manche, ou au résultat.
     tick().then(() => (stage ?? document.querySelector<HTMLElement>(".end h1"))?.focus({ preventScroll: true }));
   }
-  // Rejouer : une partie sans fin, ou une édition passée (son premier résultat reste affiché
-  // dans la liste ; celle du jour ne se joue qu'une fois).
+  // Rejouer : une partie sans fin, ou une édition passée (celle du jour ne se joue qu'une fois).
   let again = false;
   function replay(): void {
     again = true;
     marks = [];
+    picks = [];
     rounds = [];
     placed = [];
-    chosen = null;
-    ready = false;
-    broken = false;
+    opened = 0;
     fresh = false;
     start();
   }
 
-  function zoom(rows: ItemRow[], index = 0): void {
-    openGallery(rows.map((row) => pageSlide(toItem(row), people)), index);
+  function zoom(rows: Row[], index = 0, title?: string): void {
+    openGallery(rows.map((row) => pageSlide(caption(row, title))), index);
   }
 
   // Une partie sans fin ne se reprend pas : on demande avant de la quitter (bouton retour compris).
@@ -236,12 +226,9 @@
     const digit = /^(?:Digit|Numpad)([1-9])$/.exec(event.code || "")?.[1];
     if (digit && chosen === null && round) {
       const i = Number(digit) - 1;
-      if (round.kind === "odd" && i < 4) answer(i, i === round.data.odd);
-      else if (round.kind === "title" && i < round.data.options.length) answer(i, i === round.data.answer);
-      else if (round.kind === "line" && i <= placed.length) {
-        const years = placed.map((row) => row[6] ?? 0).sort((a, b) => a - b);
-        answer(i, rightSlots(years, round.card[6] ?? 0).includes(i));
-      }
+      if (round.kind === "line") {
+        if (i <= placed.length) answer(i, rightSlots(placed.map((row) => row[3]).sort((a, b) => a - b), round.card[3]).includes(i));
+      } else if (i < 4) answer(i, i === answerOf(round));
     } else if (event.key === "Escape") {
       // Sans quoi la même frappe refermerait aussitôt la demande de confirmation.
       event.preventDefault();
@@ -256,7 +243,8 @@
   });
   const correct = $derived(marks[marks.length - 1] === "ok");
   let stage = $state<HTMLElement>();
-  const position = $derived(t("game.round", { i: Math.min(marks.length + (chosen === null ? 1 : 0), total), total }));
+  const position = $derived(t("game.round", { i: Math.min(at + 1, total), total }));
+  const common = $derived({ caption, chosen, ready, onready: () => (ready = true), onanswer: answer, onfail: () => (broken = true) });
 </script>
 
 <svelte:window onkeydown={onKey} ononline={retry} />
@@ -268,7 +256,7 @@
 {:else if status === "failed"}
   <Empty icon={CloudOff} title={t("problem.title")} text={orOffline(t("problem.network"))}><Button variant="ink" icon={RotateCcw} onclick={start}>{t("game.retry")}</Button></Empty>
 {:else if status === "done"}
-  <MiniEnd {id} {day} {late} {endless} {marks} {score} {record} {fresh} onreplay={replay} />
+  <MiniEnd {id} {day} {late} {endless} {marks} {picks} {rounds} first={placed[0]} {caption} {nameOf} {record} {fresh} onreplay={replay} />
 {:else if round}
   <div class="mini {inkOf(id)}">
     <header>
@@ -283,16 +271,20 @@
         </span>
       {/if}
     </header>
-    {#if marks.length - (chosen === null ? 0 : 1) === 0}<p class="rule" class:after={chosen !== null}>{t(`mini.${id}.rule`)}</p>{/if}
+    {#if at === opened}<p class="rule" class:after={chosen !== null}>{t(`mini.${id}.rule`)}</p>{/if}
 
     <div class="stage" bind:this={stage} tabindex="-1" role="group" aria-label={endless ? t(`mini.${id}.name`) : position}>
       {#key round}{#key attempt}
         {#if round.kind === "odd"}
-          <Odd round={round.data} {people} {chosen} {ready} onready={() => (ready = true)} onanswer={answer} onfail={() => (broken = true)} onzoom={(i) => round.kind === "odd" && zoom(round.data.items, i)} />
+          <Odd {...common} round={round.data} onzoom={(i) => zoom(pagesOf(round), i)} />
         {:else if round.kind === "title"}
-          <Title round={round.data} {people} {chosen} {ready} onready={() => (ready = true)} onanswer={answer} onfail={() => (broken = true)} onzoom={() => round.kind === "title" && zoom([round.data.item])} />
+          {@const data = round.data}
+          <Title {...common} round={data} onzoom={() => zoom([data.item], 0, data.options[data.answer][1])} />
+        {:else if round.kind === "artist"}
+          {@const data = round.data}
+          <Artist {...common} {nameOf} round={data} onzoom={() => zoom([data.item])} oncompare={(i) => chosen !== null && zoom([data.faces[data.answer], data.faces[chosen]], i)} />
         {:else}
-          <Line {placed} card={round.card} {people} {chosen} {ready} onready={() => (ready = true)} onanswer={answer} onfail={() => (broken = true)} onzoom={(row) => zoom([row])} />
+          <Line {...common} {placed} card={round.card} onzoom={(row) => zoom([row])} />
         {/if}
       {/key}{/key}
     </div>
@@ -377,14 +369,18 @@
     font-size: 24px;
     line-height: 1;
   }
-  .y {
-    --print: var(--print-y);
+  .k {
+    --print: var(--print-k);
+    --on-print: var(--on-print-k);
   }
   .c {
     --print: var(--print-c);
   }
   .m {
     --print: var(--print-m);
+  }
+  .y {
+    --print: var(--print-y);
   }
   .count {
     font-family: var(--f-display);

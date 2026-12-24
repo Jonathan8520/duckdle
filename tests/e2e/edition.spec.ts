@@ -1,30 +1,37 @@
-// L'édition du jour : les trois petits jeux se jouent, impriment leur encre, se reprennent, et
-// les parties sans fin s'arrêtent au bout de trois vies.
+// L'édition du jour : les quatre jeux se jouent, impriment leur encre, se reprennent, et les
+// parties sans fin s'arrêtent au bout de trois vies.
 import type { Page } from "@playwright/test";
-import { test, expect, open, panel, playMini, TODAY, YESTERDAY } from "./fixtures";
+import { test, expect, open, panel, play, saved, editionOf, forgive, ADDRESS, GOOD, TODAY, YESTERDAY } from "./fixtures";
 
-test("les trois petits jeux impriment chacun leur encre", async ({ page }) => {
+test("les quatre jeux impriment chacun leur encre, et la planche se découvre", async ({ page }) => {
   await open(page, "#/intrus");
-  await playMini(page, ".page:not(.answered)", 5);
-  await expect(page.getByRole("heading", { name: "Encre jaune" })).toBeVisible();
+  await play(page, "odd");
+  await expect(page.getByRole("heading", { name: "Encre noire" })).toBeVisible();
   // La suite se propose toute seule.
   await page.getByRole("link", { name: "Avant, après" }).click();
-  await playMini(page, ".slot", 6);
+  await play(page, "line");
   await expect(page.getByRole("heading", { name: "Encre cyan" })).toBeVisible();
   await page.getByRole("link", { name: "Le bon titre" }).click();
-  await playMini(page, ".option:not(:disabled)", 5);
+  await play(page, "title");
   await expect(page.getByRole("heading", { name: "Encre magenta" })).toBeVisible();
   await open(page);
   for (const id of ["odd", "line", "title"] as const) await expect(panel(page, id)).toContainText("Revoir");
-  await expect(panel(page, "daily")).toContainText("Jouer");
+  await expect(panel(page, "artist")).toContainText("Jouer");
+  await expect(page.getByText("Encore 1 jeu, et la planche sera en couleurs.")).toBeVisible();
   await expect(page.locator(".sheet .marks .on")).toHaveCount(3);
+  await panel(page, "artist").click();
+  await play(page, "artist");
+  await expect(page.getByRole("heading", { name: "Imprimée !" })).toBeVisible();
+  await expect(page.getByRole("button", { name: "Partager l'édition" })).toBeVisible();
+  // Le lien vers l'autre site parle la langue du joueur.
+  await expect(page.getByRole("link", { name: "Dans quels magazines ?" })).toHaveAttribute("href", /\/stories\/.+\?lang=fr$/);
 });
 
 test("la bonne réponse se dit bonne, la mauvaise montre la vraie", async ({ page }) => {
   await open(page, "#/intrus");
   await page.locator(".page").first().click();
   await expect(page.locator(".page.stranger")).toHaveCount(1);
-  await expect(page.locator(".explain")).toContainText("L'intrus est de");
+  await expect(page.locator(".explain")).toContainText("Les trois autres");
   await open(page, "#/titre");
   await page.locator(".option").first().click();
   await expect(page.locator(".option.right")).toHaveCount(1);
@@ -35,12 +42,53 @@ test("la bonne réponse se dit bonne, la mauvaise montre la vraie", async ({ pag
   expect(years).toEqual([...years].sort((a, b) => a - b));
 });
 
-test("un petit jeu quitté se reprend à la manche suivante", async ({ page }) => {
+test("Qui a dessiné ? : après une erreur, une planche de chacun pour les distinguer", async ({ page }) => {
+  const [round] = editionOf(TODAY).artist;
+  await open(page, "#/dessinateur");
+  await expect(page.locator(".option")).toHaveCount(4);
+  await expect(page.locator(".compare")).toHaveCount(0);
+  await page.locator(".option").nth((round.answer + 1) % 4).click();
+  await expect(page.locator(".option.right")).toHaveCount(1);
+  await expect(page.locator(".compare button")).toHaveCount(2);
+  await page.locator(".compare button").last().click();
+  await expect(page.locator(".lightbox img.ready")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.locator("dialog.lightbox")).toBeHidden();
+  await expect(page.locator(".option.right")).toHaveCount(1);
+  // Une bonne réponse, elle, n'a rien à comparer.
+  await page.locator("footer button").click();
+  await page.locator(".option").nth(editionOf(TODAY).artist[1].answer).click();
+  await expect(page.locator("header .mark:not(.none)")).toHaveCount(2);
+  await expect(page.locator(".compare")).toHaveCount(0);
+});
+
+test("le résultat montre toutes les planches, avec ce qu'on avait répondu", async ({ page }) => {
+  await open(page, "#/dessinateur");
+  await play(page, "artist");
+  const recap = page.locator(".recap > ol > li");
+  await expect(recap).toHaveCount(5);
+  const wrong = await page.locator(".score .mark.ko").count();
+  await expect(page.locator(".recap .yours")).toHaveCount(wrong);
+  await recap.first().locator("button").first().click();
+  await expect(page.locator(".lightbox img.ready")).toBeVisible();
+  await page.goBack();
+  await expect(page.locator("dialog.lightbox")).toBeHidden();
+  // Toujours là quand on revient voir.
+  await page.reload();
+  await expect(recap).toHaveCount(5);
+  await open(page, "#/intrus");
+  await play(page, "odd");
+  await expect(page.locator(".recap .thumb")).toHaveCount(20);
+});
+
+test("un jeu quitté se reprend à la manche suivante", async ({ page }) => {
   await open(page, "#/frise");
-  await playMini(page, ".slot", 2);
+  await play(page, "line", 2);
   await page.reload();
   await expect(page.locator("header .mark:not(.none)")).toHaveCount(2);
   await expect(page.locator(".strip .done")).toHaveCount(3);
+  await open(page);
+  await expect(panel(page, "line")).toContainText("Reprendre");
 });
 
 test("la planche se glisse jusqu'à sa place, sans la cacher", async ({ page }) => {
@@ -71,15 +119,38 @@ test("sans fin : trois erreurs et c'est fini, le record reste", async ({ page })
 });
 
 test("une édition passée se joue, sans compter pour la série", async ({ page }) => {
-  await open(page, "#/defis");
+  await open(page, "#/editions");
   await page.locator(`a[href="#/edition/${YESTERDAY}"]`).click();
   await panel(page, "odd").click();
   await expect(page).toHaveURL(new RegExp(`#/intrus/${YESTERDAY}$`));
-  await playMini(page, ".page:not(.answered)", 5);
-  await open(page, "#/defis");
-  await expect(page.locator(`a[href="#/edition/${YESTERDAY}"] .inks .on`)).toHaveCount(1);
-  await open(page);
-  await expect(page.getByText("Joue à un des jeux du jour")).toBeVisible();
+  await play(page, "odd");
+  await open(page, "#/editions");
+  await expect(page.locator(`a[href="#/edition/${YESTERDAY}"]`)).toContainText("1 encre sur 4");
+  await open(page, "#/moi");
+  await expect(page.getByText("Finis un jeu du jour pour lancer ta série.")).toBeVisible();
+});
+
+test("une édition passée se rejoue, et le meilleur résultat reste", async ({ page }) => {
+  await saved(page, { minis: { [YESTERDAY]: { artist: { marks: GOOD } } } });
+  const { artist } = editionOf(YESTERDAY);
+  await open(page, `#/dessinateur/${YESTERDAY}`);
+  await page.getByRole("button", { name: "Rejouer" }).click();
+  for (const { answer } of artist) {
+    await page.locator(".option:not(:disabled)").nth((answer + 1) % 4).click();
+    await page.locator("footer button").click();
+  }
+  await expect(page.locator(".score")).toContainText("0 sur 5");
+  await open(page, `#/edition/${YESTERDAY}`);
+  await expect(panel(page, "artist")).toContainText("5 sur 5");
+});
+
+test("les jeux du jour ne se rejouent pas, mais mènent sans fin", async ({ page }) => {
+  await saved(page, { minis: { [TODAY]: { title: { marks: GOOD } } } });
+  await open(page, "#/titre");
+  await expect(page.locator(".score")).toContainText("5 sur 5");
+  await expect(page.getByRole("button", { name: "Rejouer" })).toHaveCount(0);
+  await page.getByRole("link", { name: "Jouer sans fin" }).click();
+  await expect(page.locator(".lives .full")).toHaveCount(3);
 });
 
 test("Inducks en panne : les planches viennent du premier secours", async ({ page, errors }) => {
@@ -87,18 +158,14 @@ test("Inducks en panne : les planches viennent du premier secours", async ({ pag
   await page.route(/^https:\/\/inducks\.org\//, (route) => route.abort());
   await page.route(/^https:\/\/duckdatabase\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: svg }));
   await open(page, "#/intrus");
-  await expect(page.locator(".page .comic.ready")).toHaveCount(4, { timeout: 20_000 });
-  const others = errors.filter((text) => !text.includes("Failed to load resource"));
-  errors.length = 0;
-  errors.push(...others);
+  await expect(page.locator(".page .plate.ready")).toHaveCount(4, { timeout: 20_000 });
+  forgive(errors);
 });
 
 const PIXEL = Buffer.from("R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7", "base64");
 const COPY = `<svg xmlns="http://www.w3.org/2000/svg" width="277" height="400"><rect width="277" height="400" fill="#f6d35b"/></svg>`;
 const inducksDown = (page: Page) => page.route(/^https:\/\/inducks\.org\//, (route) => route.abort());
 const allDown = (page: Page) => page.route(/^https:\/\/(inducks|duckdatabase|ibb)\./, (route) => route.abort());
-// Les échecs voulus ne sont pas des erreurs du site.
-const forgive = (errors: string[]) => errors.splice(0, errors.length, ...errors.filter((text) => !text.includes("Failed to load resource")));
 
 test("la frise défile, la page ne s'élargit jamais", async ({ page }) => {
   await open(page, "#/frise");
@@ -113,11 +180,11 @@ test("la frise défile, la page ne s'élargit jamais", async ({ page }) => {
   }
 });
 
-for (const [width, height] of [[320, 568], [375, 553], [844, 390]]) {
-  test(`petit écran ${width} × ${height} : les quatre titres se touchent`, async ({ page, isMobile }) => {
+for (const [width, height] of [[320, 568], [375, 553], [844, 390]]) for (const id of ["title", "artist"] as const) {
+  test(`petit écran ${width} × ${height} : les quatre réponses se touchent (${id})`, async ({ page, isMobile }) => {
     test.skip(!isMobile, "au doigt");
     await page.setViewportSize({ width, height });
-    await open(page, "#/titre");
+    await open(page, `#/${ADDRESS[id]}`);
     for (let i = 0; i < 4; i++) {
       const option = page.locator(".option").nth(i);
       await expect(option).toBeEnabled();
@@ -129,7 +196,7 @@ for (const [width, height] of [[320, 568], [375, 553], [844, 390]]) {
       expect(await free()).toBe(true);
       await option.tap();
       await expect(page.locator(".option.right")).toHaveCount(1);
-      expect(await free()).toBe(true);
+      if (id === "title") expect(await free()).toBe(true);
       await page.locator("footer button").tap();
     }
   });
@@ -141,7 +208,7 @@ test("planches introuvables : on réessaie, et le retour du réseau relance la m
   await expect(page.getByRole("button", { name: "Réessayer" })).toBeVisible();
   await page.unroute(/^https:\/\/(inducks|duckdatabase|ibb)\./);
   await page.evaluate(() => window.dispatchEvent(new Event("online")));
-  await expect(page.locator(".page .comic.ready")).toHaveCount(4);
+  await expect(page.locator(".page .plate.ready")).toHaveCount(4);
   await expect(page.getByRole("button", { name: "Réessayer" })).toHaveCount(0);
   await expect(page.locator("header .mark:not(.none)")).toHaveCount(0);
   forgive(errors);
@@ -176,8 +243,7 @@ test("une planche prise au secours s'ouvre aussi en grand", async ({ page, error
 for (const [what, silent] of [["reste muet", true], ["rend un pixel", false]] as const) {
   test(`la planche du jour change de source quand Inducks ${what}`, async ({ page, errors }) => {
     // Un jeu déjà fini, sans passer par les écrans : aucune planche n'est en mémoire.
-    const state = { v: 1, modes: {}, artists: {}, daily: {}, archives: {}, seen: [], minis: { [TODAY]: { odd: { marks: ["ok", "ok", "ok", "ok", "ok"] } } } };
-    await page.addInitScript((value) => localStorage.setItem("coup-de-patte:v1", value), JSON.stringify(state));
+    await saved(page, { minis: { [TODAY]: { odd: { marks: GOOD } } } });
     await page.route(/^https:\/\/duckdatabase\.org\//, (route) => route.fulfill({ status: 200, contentType: "image/svg+xml", body: COPY }));
     await page.route(/^https:\/\/inducks\.org\//, (route) => (silent ? undefined : route.fulfill({ status: 200, contentType: "image/gif", body: PIXEL })));
     await open(page);
@@ -232,11 +298,13 @@ test("une partie sans fin commencée ne se quitte pas sans le demander", async (
   await expect(page.locator(".board")).toBeVisible();
 });
 
-test("un jour sans édition ne propose que le grand défi", async ({ page, errors }) => {
+test("sans édition, l'accueil le dit au lieu de rester vide", async ({ page, errors }) => {
   await page.route(/\/data\/edition\//, (route) => route.fulfill({ status: 404, body: "" }));
   await open(page);
-  await expect(page.locator("[data-game]")).toHaveCount(1);
-  await expect(panel(page, "daily")).toBeVisible();
+  await panel(page, "odd").click();
+  await expect(page.getByText("Il n'y a pas d'édition ce jour-là.")).toBeVisible();
+  await page.getByRole("link", { name: "Retour à l'accueil" }).click();
+  await expect(page.locator(".board")).toBeVisible();
   forgive(errors);
 });
 
@@ -274,10 +342,31 @@ test("une manche passée ne débloque pas la suivante", async ({ page, errors })
   await expect(page.locator(".page:disabled")).toHaveCount(4);
   await page.waitForTimeout(300);
   await page.clock.fastForward(30_000);
-  await page.getByRole("button", { name: "Passer la case" }).click();
+  await page.getByRole("button", { name: "Passer" }).click();
   await expect(page.locator("header .mark:not(.none)")).toHaveCount(1);
   waiting.slice(0, 3).forEach((go) => go());
   await page.waitForTimeout(500);
   await expect(page.locator(".page:disabled")).toHaveCount(4);
+  forgive(errors);
+});
+
+test("une planche introuvable se passe, sans coûter de point", async ({ page, errors }) => {
+  const { artist } = editionOf(TODAY);
+  const lost = artist[1].item[2];
+  await page.route(/^https:\/\/(inducks|duckdatabase|ibb)\./, (route) => {
+    const url = decodeURIComponent(route.request().url());
+    return url.includes(lost.split("/").slice(-1)[0]) || !url.includes("inducks.org") ? route.abort() : route.fallback();
+  });
+  await open(page, "#/dessinateur");
+  for (const { answer, item } of artist) {
+    if (item[2] === lost) {
+      await page.getByRole("button", { name: "Passer" }).click();
+      continue;
+    }
+    await page.locator(".option:not(:disabled)").nth(answer).click();
+    await page.locator("footer button").click();
+  }
+  await expect(page.locator(".score")).toContainText("4 sur 4");
+  await expect(page.locator(".score")).toContainText("Sans faute !");
   forgive(errors);
 });

@@ -1,17 +1,18 @@
 <script lang="ts">
-  // L'intrus : quatre planches, une seule d'une autre main. Un geste, et la réponse.
+  // L'intrus : quatre planches, une seule d'une autre main. Un geste, et la réponse. Les planches
+  // sont cadrées sur leurs dessins : ni titre ni crédits, qui diraient tout.
   import Check from "@lucide/svelte/icons/check";
   import X from "@lucide/svelte/icons/x";
-  import ComicImage from "../ui/ComicImage.svelte";
+  import Plate from "../ui/Plate.svelte";
   import Rich from "../ui/Rich.svelte";
   import type { OddRound } from "../lib/minis";
-  import { toItem, storyTitle, type People } from "../lib/data.svelte";
+  import { titleText, type Caption } from "../lib/slides";
   import { showKeys } from "../lib/ui.svelte";
   import { t } from "../lib/i18n.svelte";
 
   interface Props {
     round: OddRound;
-    people: People;
+    caption: Caption;
     // Planche choisie, une fois la réponse donnée.
     chosen: number | null;
     // Les quatre planches sont affichées ou déclarées introuvables.
@@ -21,9 +22,8 @@
     onfail: () => void;
     onzoom: (index: number) => void;
   }
-  let { round, people, chosen, ready, onready, onanswer, onfail, onzoom }: Props = $props();
-  const items = $derived(round.items.map(toItem));
-  const name = (i: number) => people[items[i].artist]?.name ?? items[i].artist;
+  let { round, caption, chosen, ready, onready, onanswer, onfail, onzoom }: Props = $props();
+  const pages = $derived(round.items.map((row) => caption(row)));
   // N'importe laquelle des trois autres.
   const regular = $derived(round.odd === 0 ? 1 : 0);
   const answered = $derived(chosen !== null);
@@ -36,7 +36,7 @@
 
 <div class="odd">
   <div class="grid" role="group" aria-label={t("mini.odd.rule")}>
-    {#each items as item, i (item.id)}
+    {#each pages as page, i (page.story)}
       {@const stranger = i === round.odd}
       <button
         type="button"
@@ -47,16 +47,16 @@
         class:missed={chosen === i && !stranger}
         disabled={!ready}
         aria-keyshortcuts={showKeys && !answered ? String(i + 1) : undefined}
-        aria-label={answered ? `${name(i)} ${item.year}, ${storyTitle(item)}` : t("mini.odd.pick", { n: i + 1 })}
+        aria-label={answered ? `${page.name} ${page.year}, ${titleText(page)}` : t("mini.odd.pick", { n: i + 1 })}
         onclick={() => (answered ? onzoom(i) : onanswer(i, stranger))}
       >
-        <ComicImage image={item.image} eager fit="cover" position="50% 40%" zoom={1.04} onready={settle} onfail={() => {
+        <Plate image={page.image} revealed={answered} onready={settle} onfail={() => {
           settle();
           onfail();
         }} />
         {#if showKeys && !answered}<span class="key" aria-hidden="true">{i + 1}</span>{/if}
         {#if answered}
-          <span class="label"><b>{name(i)}</b> {item.year}</span>
+          <span class="label"><b>{page.name}</b> {page.year}</span>
           {#if stranger}<span class="badge good"><Check size={22} strokeWidth={3} aria-hidden="true" /></span>
           {:else if chosen === i}<span class="badge bad"><X size={22} strokeWidth={3} aria-hidden="true" /></span>{/if}
         {/if}
@@ -65,7 +65,7 @@
   </div>
   {#if answered}
     <p class="explain">
-      <Rich key="mini.odd.explain">{#snippet odd()}<b>{name(round.odd)}</b>{/snippet}{#snippet main()}<b>{name(regular)}</b>{/snippet}</Rich>
+      <Rich key="mini.odd.explain">{#snippet odd()}<b>{pages[round.odd].name}</b>{/snippet}{#snippet main()}<b>{pages[regular].name}</b>{/snippet}</Rich>
     </p>
   {/if}
 </div>
@@ -102,14 +102,11 @@
   }
   @media (hover: hover) {
     .page:not(.answered):hover {
-      box-shadow: 0 0 0 4px var(--print-y);
+      box-shadow: 0 0 0 4px var(--yellow);
     }
   }
   .answered {
     cursor: zoom-in;
-  }
-  .same :global(.comic) {
-    opacity: 0.62;
   }
   .stranger {
     border-color: var(--blue);

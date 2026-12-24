@@ -7,9 +7,11 @@ const SHELL_CACHE = "duckdle-__VERSION__";
 const DATA_CACHE = "duckdle-data";
 const SHELL = "__SHELL__";
 
-// Les données de base aussi, pour que le défi du jour s'ouvre hors ligne dès la deuxième
-// ouverture : à la première, l'appli les a demandées avant que le service worker la serve.
-const BASE_DATA = ["data/meta.json", "data/daily.json", "data/artists.json", "data/archive.json"];
+// L'édition du jour aussi, pour qu'elle s'ouvre hors ligne dès la deuxième ouverture : à la
+// première, l'appli l'a demandée avant que le service worker la serve.
+const now = new Date();
+const today = [now.getFullYear(), String(now.getMonth() + 1).padStart(2, "0"), String(now.getDate()).padStart(2, "0")].join("-");
+const BASE_DATA = ["data/artists.json", `data/edition/${today}.json`];
 
 self.addEventListener("install", (event) => {
   // cache: "reload" : la nouvelle version vient du serveur, pas du cache HTTP du navigateur.
@@ -24,8 +26,9 @@ self.addEventListener("install", (event) => {
 });
 
 // Le cache est partagé par tous les sites de jonathan8520.github.io : on ne retire que ceux
-// de Duckdle (et de son ancien nom), plus les traductions de l'ancien site, devenues inutiles.
+// de Duckdle (et de son ancien nom), plus les données des anciennes versions du jeu.
 const OURS = /^(duckdle|coup-de-patte)/;
+const OLD_DATA = /\/i18n\/|\/data\/(?:mode-[^/]*|daily|archive)\.json$/;
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
@@ -33,7 +36,7 @@ self.addEventListener("activate", (event) => {
       .keys()
       .then((keys) => Promise.all(keys.filter((key) => OURS.test(key) && key !== SHELL_CACHE && key !== DATA_CACHE).map((key) => caches.delete(key))))
       .then(() => caches.open(DATA_CACHE))
-      .then((cache) => cache.keys().then((requests) => Promise.all(requests.filter((r) => new URL(r.url).pathname.includes("/i18n/")).map((r) => cache.delete(r)))))
+      .then((cache) => cache.keys().then((requests) => Promise.all(requests.filter((r) => OLD_DATA.test(new URL(r.url).pathname)).map((r) => cache.delete(r)))))
       .then(() => self.clients.claim()),
   );
 });

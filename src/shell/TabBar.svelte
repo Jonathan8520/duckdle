@@ -1,6 +1,6 @@
 <script lang="ts">
   // Barre d'onglets des téléphones, en bas de l'écran comme une appli.
-  import { TABS, activeTab, tabHref, onTabClick } from "./nav";
+  import { TABS, activeTab, onTabClick } from "./nav";
   import { router } from "../lib/router.svelte";
   import { t } from "../lib/i18n.svelte";
 
@@ -29,7 +29,7 @@
 <nav class="tabbar" aria-label={t("nav.menu")}>
   {#each TABS as tab (tab.id)}
     {@const on = active === tab.id}
-    <a class="tab" class:on href={tabHref(tab)} aria-current={on ? "page" : undefined} onclick={(event) => onTabClick(event, tab, router.route)}>
+    <a class="tab" class:on href={tab.href} aria-current={on ? "page" : undefined} onclick={(event) => onTabClick(event, tab, router.route)}>
       <span class="pill">
         <tab.icon size={22} strokeWidth={on ? 2.4 : 2} aria-hidden="true" />
       </span>
@@ -46,7 +46,7 @@
     bottom: 0;
     z-index: 40;
     display: grid;
-    grid-template-columns: repeat(5, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     height: calc(var(--tabbar-h) + var(--safe-bottom));
     padding: 0 var(--safe-right) var(--safe-bottom) var(--safe-left);
     background: var(--paper);

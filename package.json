@@ -2,7 +2,7 @@
   "name": "duckdle",
   "private": true,
   "type": "module",
-  "description": "Devine le dessinateur d'une case de BD Disney.",
+  "description": "Quatre petits jeux par jour, avec de vraies planches de BD Disney.",
   "scripts": {
     "dev": "vite",
     "build": "vite build",

@@ -3,7 +3,7 @@
   import X from "@lucide/svelte/icons/x";
   import ChevronLeft from "@lucide/svelte/icons/chevron-left";
   import ChevronRight from "@lucide/svelte/icons/chevron-right";
-  import ExternalLink from "@lucide/svelte/icons/external-link";
+  import Newspaper from "@lucide/svelte/icons/newspaper";
   import ImageOff from "@lucide/svelte/icons/image-off";
   import { gallery, lockPage } from "../lib/ui.svelte";
   import { holdOverlay } from "../lib/router.svelte";
@@ -147,7 +147,7 @@
   class:pulling={pull > 0}
   style:--pull="{pull}px"
   style:--fade={Math.min(pull / 600, 0.6)}
-  aria-label={slide?.title || t("game.frame_full")}
+  aria-label={slide?.title || t("mini.see_page")}
   oncancel={(event) => {
     event.preventDefault();
     close();
@@ -211,8 +211,8 @@
         <p class="title serif">{slide.title}</p>
         <p class="meta">{slide.meta}</p>
       </div>
-      <a class="round link" href={slide.link} target="_blank" rel="noopener" aria-label={t("common.see_story")} title={t("common.see_story")}>
-        <ExternalLink size={19} strokeWidth={2.4} aria-hidden="true" />
+      <a class="round link" href={slide.link} target="_blank" rel="noopener" aria-label={t("ibb.story")} title={t("ibb.story")}>
+        <Newspaper size={19} strokeWidth={2.4} aria-hidden="true" />
       </a>
     </div>
   {/if}

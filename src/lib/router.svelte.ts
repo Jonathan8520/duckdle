@@ -5,67 +5,47 @@
 // quitter, et donner une entrée à chaque fenêtre ouverte (feuille, visionneuse) pour que le
 // bouton retour la ferme au lieu de changer d'écran dessous.
 
-export type RouteName =
-  | "home"
-  | "play"
-  | "practice"
-  | "review"
-  | "daily"
-  | "challenge"
-  | "odd"
-  | "line"
-  | "title"
-  | "edition"
-  | "end"
-  | "atelier"
-  | "archive"
-  | "stats"
-  | "profile"
-  | "help";
+export type RouteName = "home" | "odd" | "line" | "title" | "artist" | "edition" | "archive" | "atelier" | "me" | "help";
 
 export interface Route {
   name: RouteName;
   arg: string;
   // Identifiant de navigation : change à chaque passage, même vers la même adresse.
   id: number;
-  // Fin de partie : l'écran de la partie qu'elle termine (pour garder le bon onglet).
-  from?: { name: RouteName; arg: string };
 }
 
 const SECTIONS: Record<string, RouteName> = {
   "": "home",
-  jouer: "play",
-  entrainement: "practice",
-  revision: "review",
-  jour: "daily",
-  defi: "challenge",
-  // Les petits jeux : ceux du jour, d'un jour passé (#/intrus/2026-12-24) ou sans fin (#/intrus/sans-fin).
+  // Un jeu : celui du jour, d'un jour passé (#/intrus/2026-12-24) ou sans fin (#/intrus/sans-fin).
   intrus: "odd",
   frise: "line",
   titre: "title",
+  dessinateur: "artist",
   edition: "edition",
-  fin: "end",
+  editions: "archive",
   atelier: "atelier",
-  defis: "archive",
-  stats: "stats",
-  profil: "profile",
+  moi: "me",
   aide: "help",
 };
+// Anciennes adresses, encore dans des liens partagés et des favoris. Celles des modes de jeu
+// retirés (#/jouer, #/entrainement, #/revision, #/defi) mènent à l'accueil, comme toute adresse
+// inconnue.
+const MOVED: Record<string, string> = { jour: "dessinateur", defis: "editions", stats: "moi", profil: "moi" };
 
-// Écrans de partie : on y arrive toujours en haut de page.
-const GAME_ROUTES: RouteName[] = ["play", "practice", "review", "daily", "challenge", "end", "odd", "line", "title"];
+// Écrans de jeu : on y arrive toujours en haut de page.
+const GAME_ROUTES: RouteName[] = ["odd", "line", "title", "artist"];
 
 export function parse(hash: string): { name: RouteName; arg: string } {
   const path = hash.replace(/^#\/?/, "").replace(/[?].*$/, "");
   const [section, ...rest] = path.split("/");
-  const name = SECTIONS[section || ""] ?? "home";
+  const name = SECTIONS[MOVED[section] ?? section];
   let arg = rest.join("/");
   try {
     arg = decodeURIComponent(arg);
   } catch {
     /* adresse abîmée : on garde le texte brut */
   }
-  return { name: SECTIONS[section || ""] === undefined ? "home" : name, arg };
+  return name ? { name, arg } : { name: "home", arg: "" };
 }
 
 let counter = 0;
@@ -219,10 +199,12 @@ async function onHashChange(): Promise<void> {
   apply();
 }
 
-// Adresse inconnue : l'accueil s'affiche, et l'adresse le dit aussi.
+// Adresse ancienne ou inconnue : la barre d'adresse dit l'écran affiché.
 function tidy(): void {
   const section = location.hash.replace(/^#\/?/, "").replace(/[?].*$/, "").split("/")[0];
-  if (section && SECTIONS[section] === undefined) history.replaceState(history.state, "", "#/");
+  if (!section || SECTIONS[section]) return;
+  const { name, arg } = parse(location.hash);
+  history.replaceState(history.state, "", href(name, arg));
 }
 
 function apply(): void {
@@ -274,15 +256,10 @@ export function toTop(): void {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
 
-// Remplace l'adresse sans changer d'écran (fin de partie : #/fin).
-export function silentReplace(hash: string): void {
-  history.replaceState({ idx: current } satisfies EntryState, "", hash);
-  lastHash = location.hash;
-  const { name, arg, from } = router.route;
-  router.route = { ...parse(hash), id: router.route.id, from: from ?? { name, arg } };
-}
-
 export function href(name: RouteName, arg = ""): string {
   const section = Object.keys(SECTIONS).find((key) => SECTIONS[key] === name) ?? "";
   return `#/${section}${arg ? `/${encodeURIComponent(arg)}` : ""}`;
 }
+
+// La même, en entier, pour un message à un ami.
+export const siteUrl = (name: RouteName, arg = ""): string => location.origin + location.pathname + href(name, arg);

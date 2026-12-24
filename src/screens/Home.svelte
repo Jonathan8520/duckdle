@@ -1,178 +1,65 @@
-<script lang="ts" module>
-  // Rayon de modes choisi et où il était défilé : retrouvés en revenant à l'accueil.
-  let lastShelf = "start";
-  let lastLeft = 0;
-</script>
-
 <script lang="ts">
-  // Accueil : l'édition du jour et ses quatre jeux, les parties sans fin, puis les modes du
-  // jeu des dessinateurs.
+  // Accueil : l'édition du jour et ses quatre jeux, puis les parties sans fin.
   import EditionBoard from "../home/EditionBoard.svelte";
   import EndlessRow from "../home/EndlessRow.svelte";
-  import SisterSite from "../home/SisterSite.svelte";
-  import StreakCard from "../home/StreakCard.svelte";
-  import ModeTile from "../home/ModeTile.svelte";
-  import ModeSheet from "../home/ModeSheet.svelte";
-  import Empty from "../ui/Empty.svelte";
-  import Button from "../ui/Button.svelte";
+  import LanguageSheet from "../shell/LanguageSheet.svelte";
   import Rich from "../ui/Rich.svelte";
-  import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
-  import { loadMeta, loadDaily, allPeople, type Meta, type Daily, type ModeInfo, type People } from "../lib/data.svelte";
-  import { modeShelves, findMode, modeName } from "../lib/modes";
+  import { editionNumber, hasEdition } from "../lib/edition";
+  import { getState } from "../lib/store";
   import { progress } from "../lib/progress.svelte";
-  import { liveStats, live, watchOnline } from "../lib/online.svelte";
-  import { daysBetween, secondsUntilMidnight } from "../lib/dates";
-  import { t, formatNumber, formatDate, capitalize, orOffline } from "../lib/i18n.svelte";
-
-  let meta = $state.raw<Meta | null>(null);
-  let daily = $state.raw<Daily | null>(null);
-  let people = $state.raw<People>({});
-  let failed = $state(false);
-  let dailyFailed = $state(false);
-  let games = $state<number | null>(null);
-  // Nouvel essai après un échec : les fichiers en erreur ne restent pas en cache.
-  let attempt = $state(0);
-
-  $effect(() => {
-    attempt;
-    let alive = true;
-    failed = false;
-    dailyFailed = false;
-    Promise.all([
-      loadMeta(),
-      loadDaily().catch(() => {
-        if (alive) dailyFailed = true;
-        return null;
-      }),
-    ])
-      .then(([m, d]) => {
-        if (!alive) return;
-        meta = m;
-        daily = d;
-      })
-      .catch(() => alive && (failed = true));
-    allPeople()
-      .then((p) => alive && (people = p))
-      .catch(() => {});
-    liveStats(progress.today).then((stats) => {
-      if (alive && stats) games = stats.games_24h;
-    });
-    watchOnline();
-    return () => {
-      alive = false;
-    };
-  });
+  import { ibbHome } from "../lib/links";
+  import { secondsUntilMidnight } from "../lib/dates";
+  import { t, formatDate, capitalize, langName } from "../lib/i18n.svelte";
 
   const today = $derived(progress.today);
-  const game = $derived(daily?.days?.[today] ?? null);
-  const number = $derived(daily && game ? daysBetween(daily.launch, today) + 1 : null);
-  const dailyMode = $derived(game ? findMode(meta, game.mode) : null);
+  // Tant qu'on n'a jamais joué, l'accueil dit ce qu'est Duckdle.
+  const newcomer = $derived.by(() => {
+    progress.version;
+    const { minis, arcade } = getState();
+    return !Object.keys(minis).length && !Object.keys(arcade).length;
+  });
 
-  // Compte à rebours jusqu'au prochain défi.
+  // Compte à rebours jusqu'à la prochaine édition. Minutes arrondies au-dessus : « 0 h 00 » ne
+  // s'affiche jamais, la dernière heure se dit en minutes.
   let left = $state(secondsUntilMidnight());
   $effect(() => {
     const timer = setInterval(() => (left = secondsUntilMidnight()), 20_000);
     return () => clearInterval(timer);
   });
-  // Minutes arrondies au-dessus : « 0 h 00 » ne s'affiche jamais, la dernière heure se dit en minutes.
   const countdown = $derived.by(() => {
     const minutes = Math.ceil(left / 60);
     if (minutes >= 60) return t("common.time_hm", { h: Math.floor(minutes / 60), m: String(minutes % 60).padStart(2, "0") });
     return t("common.time_m", { m: minutes });
   });
-  const groups = $derived(modeShelves(meta));
-  let shelf = $state(lastShelf);
-  function chooseShelf(key: string): void {
-    if (key === shelf) return;
-    shelf = lastShelf = key;
-    lastLeft = 0;
-  }
-  // Le rayon se rouvre à la même hauteur de défilement horizontal.
-  function keepLeft(node: HTMLElement) {
-    if (lastLeft) requestAnimationFrame(() => (node.scrollLeft = lastLeft));
-    const save = () => (lastLeft = node.scrollLeft);
-    node.addEventListener("scroll", save, { passive: true });
-    return { destroy: () => node.removeEventListener("scroll", save) };
-  }
-  const shown = $derived(groups.find((g) => g.key === shelf)?.modes ?? groups[0]?.modes ?? []);
 
-  let sheetOpen = $state(false);
-  let sheetMode = $state.raw<ModeInfo | null>(null);
-  function openMode(mode: ModeInfo): void {
-    sheetMode = mode;
-    sheetOpen = true;
-  }
-
-  const dateLabel = $derived(capitalize(formatDate(today, { weekday: "long", day: "numeric", month: "long" })));
+  let languages = $state(false);
 </script>
 
-{#if failed}
-  <Empty title={t("problem.title")} text={orOffline(t("problem.network"))}>
-    <Button variant="ink" icon={RotateCcw} onclick={() => (attempt += 1)}>{t("game.retry")}</Button>
-  </Empty>
-{:else}
-  <div class="home">
-    <header class="masthead">
-      <h1 class="display">{number ? t("edition.title", { n: number }) : "Duckdle"}</h1>
-      <p class="dateline">
-        <span class="date">{dateLabel}</span>
-        <span class="next">
-          {#if left < 60}{t("home.next_soon")}{:else}<Rich key="home.next_in">{#snippet time()}<span class="time">{countdown}</span>{/snippet}</Rich>{/if}
-        </span>
-      </p>
-    </header>
-    {#if dailyFailed}<p class="intro">{orOffline(t("problem.network"))}</p>{/if}
+<div class="home">
+  <header class="masthead">
+    <h1 class="display">{hasEdition(today) ? t("edition.title", { n: editionNumber(today) }) : "Duckdle"}</h1>
+    <p class="dateline">
+      <span class="date">{capitalize(formatDate(today, { weekday: "long", day: "numeric", month: "long" }))}</span>
+      <span class="next"><Rich key="home.next_in">{#snippet time()}<span class="time">{countdown}</span>{/snippet}</Rich></span>
+    </p>
+  </header>
+  {#if newcomer}<p class="intro">{t("home.lede")}</p>{/if}
 
-    <EditionBoard day={today} today {number} theme={dailyMode ? modeName(dailyMode) : ""} {people} />
+  <EditionBoard day={today} today />
 
-    <div class="block"><EndlessRow /></div>
+  <div class="block"><EndlessRow /></div>
 
-    <section class="modes" aria-labelledby="modes-title">
-      <div class="modes-head">
-        <div class="modes-title">
-          <h2 id="modes-title" class="section-title">{t("classic.title")}</h2>
-          <p>{t("classic.lede")}</p>
-        </div>
-        <div class="chips" role="tablist" aria-label={t("modes.title")}>
-          {#each groups as group (group.key)}
-            <button class="chip" class:on={shelf === group.key} type="button" role="tab" aria-selected={shelf === group.key} onclick={() => chooseShelf(group.key)}>
-              {group.label}
-            </button>
-          {/each}
-        </div>
-      </div>
-      {#key shelf}
-        <div role="tabpanel">
-          <ul class="shelf" use:keepLeft>
-            {#each shown as mode, i (mode.id)}
-              <li style:--i={i}><ModeTile {mode} onopen={openMode} /></li>
-            {/each}
-          </ul>
-        </div>
-      {/key}
-    </section>
+  <footer class="foot">
+    <p class="ibb"><Rich key="ibb.line">{#snippet site()}<a href={ibbHome()} target="_blank" rel="noopener">InducksButBetter</a>{/snippet}</Rich></p>
+    <p>{t("home.credit")}</p>
+    <p class="links">
+      <a href="#/aide">{t("nav.help")}</a>
+      <button type="button" onclick={() => (languages = true)}>{t("nav.language_current", { name: langName() })}</button>
+    </p>
+  </footer>
+</div>
 
-    <div class="duo">
-      <div class="streak-box"><StreakCard /></div>
-      <SisterSite />
-    </div>
-
-    <footer class="foot">
-      {#if (live.online || 0) > 1 || games}
-        <p class="live">
-          {#if (live.online || 0) > 1}<span class="dot" aria-hidden="true"></span>{t("live.online", { n: live.online })}{/if}
-          {#if (live.online || 0) > 1 && games}<span aria-hidden="true"> · </span>{/if}
-          {#if games}{t("live.games_24h", { n: games })}{/if}
-        </p>
-      {/if}
-      {#if meta}<p>{t("home.data_date", { date: formatDate(meta.generated, { day: "numeric", month: "long", year: "numeric" }) })}</p>{/if}
-      <p>{t("home.credit")}</p>
-      <p><a class="help" href="#/aide">{t("nav.help")}</a></p>
-    </footer>
-  </div>
-{/if}
-
-<ModeSheet bind:open={sheetOpen} mode={sheetMode} {meta} {people} />
+<LanguageSheet bind:open={languages} />
 
 <style>
   .home {
@@ -212,201 +99,59 @@
     white-space: nowrap;
   }
   .intro {
-    margin: -4px 0 14px;
-    color: var(--ink-2);
+    max-width: 60ch;
+    margin: -2px 0 16px;
+    font-size: 18px;
+    line-height: 1.4;
   }
   .block {
     margin-top: 40px;
   }
-  .duo {
-    display: grid;
-    gap: 14px;
-    margin: 36px 0 40px;
-  }
-  .streak-box {
-    padding: 14px 16px 16px;
-    border: var(--frame) solid var(--ink);
-    border-radius: var(--r-box);
-    background: var(--surface);
-  }
-  .modes-title p {
-    margin-top: 4px;
-    color: var(--ink-2);
-    font-size: 16px;
-  }
-  .section-title {
-    font-family: var(--f-display);
-    font-size: 36px;
-    font-weight: 800;
-    line-height: 1;
-  }
-  .modes {
-    margin-top: 32px;
-  }
-  .modes-head {
-    display: flex;
-    flex-direction: column;
-    gap: 10px;
-  }
-  .chips {
-    display: flex;
-    gap: 8px;
-    margin: 0 calc(-1 * var(--gutter));
-    padding: 2px var(--gutter);
-    overflow-x: auto;
-    scrollbar-width: none;
-  }
-  .chips::-webkit-scrollbar {
-    display: none;
-  }
-  .chip {
-    flex: none;
-    height: 40px;
-    padding: 0 16px;
-    border: var(--line) solid var(--ink);
-    border-radius: var(--r-pill);
-    background: var(--surface);
-    font-weight: 800;
-    font-size: 14px;
-    white-space: nowrap;
-    transition:
-      background-color var(--d-state) var(--ease-out),
-      color var(--d-state) var(--ease-out);
-  }
-  .chip.on {
-    background: var(--ink);
-    color: var(--paper);
-  }
-  @media (hover: hover) {
-    .chip:not(.on):hover {
-      background: var(--paper-2);
-    }
-  }
-  .shelf {
-    display: grid;
-    grid-auto-flow: column;
-    grid-auto-columns: minmax(150px, 46%);
-    gap: 14px;
-    margin: 14px calc(-1 * var(--gutter)) 0;
-    padding: 0 var(--gutter) 4px;
-    overflow-x: auto;
-    scroll-snap-type: x mandatory;
-    scroll-padding: 0 var(--gutter);
-    scrollbar-width: none;
-  }
-  .shelf::-webkit-scrollbar {
-    display: none;
-  }
-  .shelf li {
-    scroll-snap-align: start;
-    animation: tile-in 360ms calc(var(--i) * 40ms) var(--ease-out) both;
-  }
   .foot {
     display: flex;
     flex-direction: column;
-    gap: 6px;
+    gap: 8px;
     margin-top: 40px;
     padding-top: 14px;
     border-top: var(--line) solid var(--rule);
     color: var(--ink-3);
-    font-size: 13px;
+    font-size: 14px;
     line-height: 1.45;
   }
-  .foot a {
+  .ibb {
+    max-width: 60ch;
     color: var(--ink-2);
-    font-weight: 700;
+    font-size: 16px;
   }
-  .help {
-    display: inline-block;
-    padding: 12px 0;
-    margin: -8px 0;
+  .ibb a {
+    color: var(--ink);
+    font-weight: 800;
   }
-  .live {
+  .links {
     display: flex;
-    align-items: center;
     flex-wrap: wrap;
-    gap: 0 4px;
+    gap: 0 22px;
+  }
+  .links a,
+  .links button {
+    min-height: 44px;
+    display: inline-flex;
+    align-items: center;
     color: var(--ink-2);
+    font-size: 14px;
     font-weight: 700;
-  }
-  .dot {
-    width: 8px;
-    height: 8px;
-    margin-right: 4px;
-    border-radius: 50%;
-    background: var(--blue);
-    animation: pulse 2s var(--ease-io) infinite;
-  }
-  /* Très petit téléphone : deux tuiles entières, et la troisième qui dépasse pour inviter à glisser. */
-  @media (max-width: 359px) {
-    .shelf {
-      grid-auto-columns: minmax(124px, 40%);
-    }
-  }
-  @media (min-width: 640px) {
-    .shelf {
-      grid-auto-columns: minmax(180px, 30%);
-    }
-  }
-  /* À la souris, une étagère qui défile de côté est difficile à parcourir : la grille, comme sur grand écran. */
-  @media (min-width: 640px) and (hover: hover) and (pointer: fine) {
-    .shelf {
-      grid-auto-flow: row;
-      grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
-      overflow: visible;
-      margin-right: 0;
-      margin-left: 0;
-      padding: 0 0 4px;
-    }
+    text-decoration: underline;
+    text-underline-offset: 3px;
   }
   @media (min-width: 900px) {
     .home {
       padding-top: 28px;
     }
-    .block,
-    .modes {
+    .block {
       margin-top: 56px;
     }
-    .modes-head {
-      flex-direction: row;
-      align-items: flex-end;
-      justify-content: space-between;
-      gap: 20px;
-    }
-    .duo {
-      grid-template-columns: minmax(300px, 5fr) minmax(0, 7fr);
-      gap: 20px;
-      margin: 56px 0 48px;
-    }
-    .chips {
-      margin: 0;
-      padding: 2px;
-      flex-wrap: wrap;
-    }
-    .shelf {
-      grid-auto-flow: row;
-      grid-template-columns: repeat(auto-fill, minmax(190px, 1fr));
-      margin: 18px 0 0;
-      padding: 0;
-      overflow: visible;
-      gap: 24px 20px;
-    }
-  }
-  @keyframes tile-in {
-    from {
-      opacity: 0;
-      transform: translateY(8px);
-    }
-  }
-  @keyframes pulse {
-    50% {
-      opacity: 0.35;
-    }
-  }
-  @media (prefers-reduced-motion: reduce) {
-    .shelf li,
-    .dot {
-      animation: none;
+    .foot {
+      margin-top: 56px;
     }
   }
 </style>

@@ -1,92 +1,97 @@
 <script lang="ts">
-  // Fin d'un petit jeu : le résultat, puis l'encre gagnée qui s'imprime sur la planche du jour.
+  // Fin d'un jeu : le résultat, l'encre gagnée qui s'imprime sur la planche du jour, un seul gros
+  // bouton pour la suite, et les planches à revoir.
   import ArrowRight from "@lucide/svelte/icons/arrow-right";
   import RotateCcw from "@lucide/svelte/icons/rotate-ccw";
   import Share2 from "@lucide/svelte/icons/share-2";
-  import House from "@lucide/svelte/icons/house";
-  import InfinityIcon from "@lucide/svelte/icons/infinity";
   import Marks from "../ui/Marks.svelte";
   import PrintStrip from "../ui/PrintStrip.svelte";
   import Button from "../ui/Button.svelte";
-  import type { MiniId } from "../lib/minis";
+  import Recap from "./Recap.svelte";
+  import type { GameId, Row } from "../lib/minis";
   import type { Mark } from "../lib/store";
-  import { MINI_TOTAL, inkOf, nextGame, shareText } from "../lib/edition";
-  import { loadDaily } from "../lib/data.svelte";
-  import { daysBetween } from "../lib/dates";
-  import { siteBase } from "../lib/challenge";
+  import type { Round } from "../lib/rounds";
+  import type { Caption } from "../lib/slides";
+  import { inkOf, nextGame, tally } from "../lib/edition";
+  import { shareEdition, shareEndless } from "../lib/share";
   import { href } from "../lib/router.svelte";
-  import { progress } from "../lib/progress.svelte";
-  import { shareOrCopy, toast } from "../lib/ui.svelte";
+  import { progress, streak } from "../lib/progress.svelte";
+  import { accountsOpen, session } from "../lib/online.svelte";
   import { t, formatNumber } from "../lib/i18n.svelte";
 
   interface Props {
-    id: MiniId;
+    id: GameId;
     day: string;
     late: boolean;
     endless: boolean;
     marks: Mark[];
-    score: number;
+    picks: (number | null)[];
+    rounds: Round[];
+    first?: Row;
+    caption: Caption;
+    nameOf: (code: string) => string;
     // Record d'avant cette partie (parties sans fin).
     record: number;
     fresh: boolean;
     onreplay: () => void;
   }
-  let { id, day, late, endless, marks, score, record, fresh, onreplay }: Props = $props();
-
-  let number = $state(0);
-  $effect(() => {
-    if (endless) return;
-    loadDaily().then((d) => (number = daysBetween(d.launch, day) + 1)).catch(() => {});
-  });
+  let { id, day, late, endless, marks, picks, rounds, first, caption, nameOf, record, fresh, onreplay }: Props = $props();
 
   // Minuit a pu passer pendant la partie : la suite reste dans la même édition.
   const current = $derived(day === progress.today);
-  const total = $derived(MINI_TOTAL[id]);
   const ink = $derived(inkOf(id));
-  const next = $derived(nextGame(day));
-  const verdict = $derived(score === total ? "perfect" : score >= total - 1 ? "great" : score >= total / 2 ? "good" : "hard");
+  const next = $derived.by(() => {
+    progress.version;
+    return nextGame(day);
+  });
+  const result = $derived(tally(marks));
+  const verdict = $derived(!result.total ? "" : result.n === result.total ? "perfect" : result.n >= result.total - 1 ? "great" : result.n >= result.total / 2 ? "good" : "hard");
 
-  async function share(): Promise<void> {
-    const text = endless ? t("share.endless", { game: t(`mini.${id}.name`), n: score }) : shareText(day, number);
-    const outcome = await shareOrCopy(text, siteBase());
-    if (outcome === "copied") toast(t("common.copied"), { tone: "good" });
-    else if (outcome === "failed") toast(t("common.share_failed"), { tone: "bad" });
-  }
+  // Trois jours de suite sans compte : le moment de dire que la série ne tient qu'à cet appareil.
+  let open = $state(false);
+  const atRisk = $derived(fresh && !endless && !late && !session.user && streak() >= 3);
+  $effect(() => {
+    if (atRisk) accountsOpen().then((value) => (open = value));
+  });
 </script>
 
 <div class="end">
   <section class="score {ink}">
     <h1 class="display" tabindex="-1">{t(`mini.${id}.name`)}</h1>
     {#if endless}
-      <p class="big display num">{formatNumber(score)}</p>
-      <p class="say">{fresh && score > record && score > 0 ? t("end.record") : t("home.record", { n: Math.max(record, score) })}</p>
+      <p class="big display num">{formatNumber(result.n)}</p>
+      <p class="say">{fresh && result.n > record ? t("end.record") : t("home.record", { n: Math.max(record, result.n) })}</p>
     {:else}
-      <p class="big display num">{t("mini.score", { n: score, total })}</p>
-      <Marks {marks} {total} size="lg" stamp={fresh} label={t("mini.score", { n: score, total })} />
-      <p class="say">{t(`mini.verdict.${verdict}`)}</p>
+      <p class="big display num">{t("mini.score", { n: result.n, total: result.total })}</p>
+      <Marks {marks} total={marks.length} size="lg" stamp={fresh} label={t("mini.score", { n: result.n, total: result.total })} />
+      {#if verdict}<p class="say">{t(`mini.verdict.${verdict}`)}</p>{/if}
     {/if}
   </section>
 
-  {#if endless}
-    <div class="acts">
+  {#if !endless}<div class="strip"><PrintStrip {day} {ink} {fresh} /></div>{/if}
+
+  <div class="acts">
+    {#if endless}
       <Button variant="primary" size="lg" block icon={RotateCcw} onclick={onreplay}>{t("end.replay")}</Button>
-      <Button variant="outline" size="lg" block icon={Share2} onclick={share}>{t("end.share")}</Button>
-      <Button variant="quiet" block icon={House} href="#/">{t("common.back_home")}</Button>
-    </div>
-  {:else}
-    <div class="strip"><PrintStrip {day} {ink} {fresh} /></div>
-    <div class="acts">
-      {#if next}
-        <Button variant="primary" size="lg" block iconAfter={ArrowRight} href={href(next, current ? "" : day)}>{t(`mini.${next}.name`)}</Button>
-        <Button variant="outline" size="lg" block icon={Share2} onclick={share}>{t("edition.share")}</Button>
+    {:else if next}
+      <Button variant="primary" size="lg" block iconAfter={ArrowRight} href={href(next, current ? "" : day)}>{t(`mini.${next}.name`)}</Button>
+    {:else}
+      <Button variant="primary" size="lg" block icon={Share2} onclick={() => shareEdition(day)}>{t("edition.share")}</Button>
+    {/if}
+    {#if atRisk && open}<p class="risk">{t("streak.at_risk")} <a href="#/moi">{t("streak.save")}</a></p>{/if}
+    <p class="links">
+      {#if endless}
+        <button type="button" onclick={() => shareEndless(id, result.n)}>{t("end.share")}</button>
       {:else}
-        <Button variant="primary" size="lg" block icon={Share2} onclick={share}>{t("edition.share")}</Button>
+        {#if late}<button type="button" onclick={onreplay}>{t("end.replay")}</button>{/if}
+        <a href={href(id, "sans-fin")}>{t("endless.play")}</a>
       {/if}
-      {#if late}<Button variant="outline" size="lg" block icon={RotateCcw} onclick={onreplay}>{t("end.replay")}</Button>{/if}
-      <Button variant="outline" size="lg" block icon={InfinityIcon} href={href(id, "sans-fin")}>{t("endless.play")}</Button>
-      <Button variant="quiet" block icon={House} href={current ? "#/" : href("edition", day)}>{!current ? t("nav.back") : t("common.back_home")}</Button>
-    </div>
-  {/if}
+      {#if id === "artist"}<a href="#/atelier">{t("atelier.title")}</a>{/if}
+      <a href={endless || current ? "#/" : href("edition", day)}>{endless || current ? t("common.back_home") : t("nav.back")}</a>
+    </p>
+  </div>
+
+  {#if picks.length === marks.length && marks.length}<div class="pages"><Recap {rounds} {marks} {picks} {first} {caption} {nameOf} /></div>{/if}
 </div>
 
 <style>
@@ -109,6 +114,10 @@
     background: var(--print);
     color: var(--on-print);
     text-align: center;
+  }
+  .k {
+    --print: var(--print-k);
+    --on-print: var(--on-print-k);
   }
   .y {
     --print: var(--print-y);
@@ -145,19 +154,54 @@
   }
   .acts {
     display: grid;
-    gap: 10px;
+    gap: 8px;
+  }
+  .links {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    gap: 0 22px;
+  }
+  .links a,
+  .links button,
+  .risk a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+    color: var(--ink);
+    font-size: 16px;
+    font-weight: 700;
+    text-decoration: underline;
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 4px;
+  }
+  .risk {
+    color: var(--ink-2);
+    font-size: 15px;
+    text-align: center;
+  }
+  .risk a {
+    min-height: 0;
+    font-size: inherit;
+  }
+  .pages {
+    margin-top: 14px;
   }
   /* Grand écran : le résultat et la planche côte à côte. */
   @media (min-width: 900px) {
     .end:has(.strip) {
       grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+      grid-template-rows: auto auto 1fr;
       align-items: start;
-      gap: 20px 32px;
-      max-width: calc(940px + 2 * var(--gutter));
+      gap: 20px 40px;
+      max-width: calc(980px + 2 * var(--gutter));
     }
     .strip {
-      grid-row: 1 / 3;
+      grid-row: 1 / 4;
       grid-column: 2;
+    }
+    .pages {
+      grid-column: 1;
     }
   }
 </style>

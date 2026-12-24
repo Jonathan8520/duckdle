@@ -1,39 +1,47 @@
-// Accessibilité : aucune violation grave relevée par axe sur les écrans principaux.
+// Accessibilité : aucune violation grave relevée par axe sur les écrans principaux, en clair et en sombre.
 import AxeBuilder from "@axe-core/playwright";
-import { test, expect, open, start } from "./fixtures";
+import type { Page } from "@playwright/test";
+import { test, expect, open, saved, ADDRESS, CHOICES, DONE, TODAY, YESTERDAY } from "./fixtures";
 
-for (const hash of ["#/", "#/defis", "#/atelier", "#/stats", "#/profil", "#/aide"]) {
+async function check(page: Page, step = ""): Promise<void> {
+  const result = await new AxeBuilder({ page }).analyze();
+  const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
+  expect(serious.map((v) => `${step} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`)).toEqual([]);
+}
+
+for (const hash of ["#/", "#/editions", "#/atelier", "#/moi", "#/aide"]) {
   test(`axe : ${hash}`, async ({ page }) => {
     await open(page, hash);
     await page.waitForLoadState("networkidle");
     await page.waitForTimeout(600);
-    const result = await new AxeBuilder({ page }).analyze();
-    const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-    expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`)).toEqual([]);
+    await check(page);
   });
 }
 
-for (const hash of ["#/intrus", "#/frise", "#/titre"]) {
-  test(`axe : ${hash}, avant et après la réponse`, async ({ page }) => {
-    await open(page, hash);
-    for (const step of ["avant", "après"]) {
-      if (step === "après") await page.locator(".page:not(.answered), .slot, .option").first().click();
+for (const id of ["odd", "line", "title", "artist"] as const) {
+  for (const theme of ["light", "dark"] as const) {
+    test(`axe : ${ADDRESS[id]}, avant et après la réponse (${theme})`, async ({ page }) => {
+      await page.emulateMedia({ colorScheme: theme });
+      await open(page, `#/${ADDRESS[id]}`);
+      await expect(page.locator(CHOICES[id]).first()).toBeEnabled();
+      await page.waitForTimeout(500);
+      await check(page, "avant");
+      await page.locator(CHOICES[id]).first().click();
       await page.waitForTimeout(700);
-      const result = await new AxeBuilder({ page }).analyze();
-      const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-      expect(serious.map((v) => `${step} ${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`)).toEqual([]);
-    }
-  });
+      await check(page, "après");
+    });
+  }
 }
 
 for (const theme of ["light", "dark"] as const) {
-  test(`axe : partie en cours (${theme})`, async ({ page }) => {
+  test(`axe : édition finie, accueil et résultats (${theme})`, async ({ page }) => {
     await page.emulateMedia({ colorScheme: theme });
-    await open(page, "#/jouer/debutant");
-    await start(page);
-    await expect(page.locator(".tile:not(:disabled)").first()).toBeVisible();
-    const result = await new AxeBuilder({ page }).analyze();
-    const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
-    expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`)).toEqual([]);
+    const done = Object.fromEntries(Object.entries(DONE).map(([id, result]) => [id, { ...result, picks: result.marks.map(() => 0) }]));
+    await saved(page, { minis: { [TODAY]: done, [YESTERDAY]: done }, artists: { CB: { seen: 8, right: 7 }, RSc: { seen: 8, right: 1 } } });
+    for (const hash of ["#/", "#/intrus", "#/dessinateur", "#/moi", "#/editions"]) {
+      await open(page, hash);
+      await page.waitForTimeout(700);
+      await check(page, hash);
+    }
   });
 }

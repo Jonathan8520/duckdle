@@ -22,12 +22,6 @@ export function previousDay(key: string): string {
   return dayKey(d);
 }
 
-export function addDays(key: string, n: number): string {
-  const d = parseDay(key);
-  d.setDate(d.getDate() + n);
-  return dayKey(d);
-}
-
 export const isDayKey = (text: unknown): text is string => typeof text === "string" && /^\d{4}-\d{2}-\d{2}$/.test(text);
 
 // Secondes avant minuit (heure locale).

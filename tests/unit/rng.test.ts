@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { hashString, mulberry32, pick, rngFrom, shuffle, weightedSample } from "../../src/lib/rng";
-import { addDays, dayKey, daysBetween, isDayKey, parseDay, previousDay, secondsUntilMidnight } from "../../src/lib/dates";
+import { dayKey, daysBetween, isDayKey, parseDay, previousDay, secondsUntilMidnight } from "../../src/lib/dates";
 
 // Valeurs de l'ancienne version du site : les liens de défi déjà partagés et les parties
 // tirées d'une graine doivent donner exactement les mêmes cases.
@@ -36,7 +36,6 @@ describe("dates", () => {
     expect(isDayKey("2026-12-03")).toBe(true);
     expect(isDayKey("2026-12-3")).toBe(false);
     expect(previousDay("2026-03-01")).toBe("2026-02-28");
-    expect(addDays("2026-12-31", 1)).toBe("2027-01-01");
     expect(daysBetween("2026-10-09", "2026-12-03")).toBe(55);
     expect(dayKey(parseDay("2026-06-15"))).toBe("2026-06-15");
     const s = secondsUntilMidnight(new Date(2026, 11, 3, 23, 59, 30));

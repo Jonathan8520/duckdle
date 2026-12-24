@@ -4,42 +4,24 @@
   import Poster from "../ui/Poster.svelte";
   import Button from "../ui/Button.svelte";
   import Share2 from "@lucide/svelte/icons/share-2";
-  import BookOpen from "@lucide/svelte/icons/book-open";
-  import { GAMES, MINI_TOTAL, challengeResult, countOk, inksOf, inkCount, loadEdition, miniResult, peopleOf, shareText, type GameId } from "../lib/edition";
-  import type { Edition } from "../lib/minis";
-  import { loadTitles, storyTitle, storyUrl, toItem, type People } from "../lib/data.svelte";
-  import { shownMarks } from "../lib/store";
+  import Newspaper from "@lucide/svelte/icons/newspaper";
+  import { GAMES, gameDone, gameResult, inksOf, inkCount, loadEdition, tally } from "../lib/edition";
+  import { ROUNDS, type Edition } from "../lib/minis";
+  import { captions, pageSlide, titleText } from "../lib/slides";
   import { progress } from "../lib/progress.svelte";
   import { href } from "../lib/router.svelte";
-  import { siteBase } from "../lib/challenge";
-  import { shareOrCopy, toast } from "../lib/ui.svelte";
-  import { t, formatNumber } from "../lib/i18n.svelte";
+  import { shareEdition } from "../lib/share";
+  import { openGallery } from "../lib/ui.svelte";
+  import { ibbStory } from "../lib/links";
+  import { t, lang } from "../lib/i18n.svelte";
 
-  interface Props {
-    day: string;
-    today: boolean;
-    number: number | null;
-    // Thème du grand défi.
-    theme: string;
-    people: People;
-  }
-  let { day, today, number, theme, people }: Props = $props();
+  let { day, today }: { day: string; today: boolean } = $props();
 
   let edition = $state.raw<Edition | null>(null);
-  // Pas d'édition ce jour-là : il reste le grand défi, seul.
-  let missing = $state(false);
   $effect(() => {
     let alive = true;
     edition = null;
-    missing = false;
-    loadTitles();
-    loadEdition(day)
-      .then((e) => {
-        if (!alive) return;
-        edition = e;
-        missing = !e;
-      })
-      .catch(() => {});
+    loadEdition(day).then((e) => alive && (edition = e)).catch(() => {});
     return () => {
       alive = false;
     };
@@ -50,56 +32,38 @@
     return inksOf(day);
   });
   const count = $derived(inkCount(inks));
-  const poster = $derived(edition ? toItem(edition.poster) : null);
+  const page = $derived(edition && captions((story) => edition!.titles[lang()]?.[story] ?? "", (code) => edition!.names[code] ?? code)(edition.poster));
 
   const games = $derived.by(() => {
     progress.version;
-    return GAMES.filter((g) => !missing || g.id === "daily").map(({ id, ink }) => {
-      const arg = today ? "" : day;
-      if (id === "daily") {
-        const own = challengeResult(day);
-        const marks = own ? shownMarks(own) : [];
-        return { id, ink, href: href("daily", arg), marks, total: 8, done: inks.k, again: !today, result: own ? t("common.points", { n: own.score }) : "", note: theme ? (theme.includes(":") ? theme : t("daily.theme", { mode: theme })) : "" };
-      }
-      const marks = miniResult(day, id)?.marks ?? [];
-      return { id, ink, href: href(id, arg), marks, total: MINI_TOTAL[id], done: inks[ink], result: t("mini.score", { n: countOk(marks), total: MINI_TOTAL[id] }), note: "" };
-    }) satisfies { id: GameId }[];
+    return GAMES.map(({ id, ink }) => {
+      const marks = gameResult(day, id)?.marks ?? [];
+      const done = gameDone(day, id);
+      return { id, ink, href: href(id, today ? "" : day), marks, total: ROUNDS[id], done, result: t("mini.score", tally(marks)) };
+    });
   });
-
-  async function share(): Promise<void> {
-    const outcome = await shareOrCopy(shareText(day, number ?? 0), siteBase());
-    if (outcome === "copied") toast(t("common.copied"), { tone: "good" });
-    else if (outcome === "failed") toast(t("common.share_failed"), { tone: "bad" });
-  }
 </script>
 
-<div class="board" class:alone={missing}>
-  {#if !missing}
+<div class="board">
   <section class="sheet" aria-labelledby="poster-title">
-    <div class="paper">
-      {#if poster}
-        <Poster image={poster.image} {inks} alt={count === 4 ? storyTitle(poster) : ""} />
-      {:else}
-        <span class="ghost"></span>
-      {/if}
-    </div>
+    {#if page && count === 4}
+      <button class="paper" type="button" onclick={() => page && openGallery([pageSlide(page)])} aria-label={titleText(page)}><Poster image={page.image} {inks} /></button>
+    {:else}
+      <div class="paper">{#if page}<Poster image={page.image} {inks} />{:else}<span class="ghost"></span>{/if}</div>
+    {/if}
     <div class="legend">
       <h2 id="poster-title" class="display">{t("edition.poster")}</h2>
-      {#if count === 4 && poster}
-        <p class="reveal"><span class="serif">{storyTitle(poster)}</span><br />{peopleOf(people, edition)[poster.artist]?.name ?? poster.artist}, {poster.year}</p>
+      {#if count === 4 && page}
+        <p class="reveal"><span class="serif">{titleText(page)}</span><br />{page.name}, {page.year}</p>
         <div class="acts">
-          <Button variant="primary" size="sm" icon={Share2} onclick={share}>{t("edition.share")}</Button>
-          <Button variant="outline" size="sm" icon={BookOpen} href={storyUrl(poster.story)} target="_blank" rel="noopener">{t("ibb.story")}</Button>
+          <Button variant="primary" size="sm" icon={Share2} onclick={() => shareEdition(day)}>{t("edition.share")}</Button>
+          <Button variant="outline" size="sm" icon={Newspaper} href={ibbStory(page.story)} target="_blank" rel="noopener">{t("ibb.story")}</Button>
         </div>
       {:else}
         <p>{count === 0 ? t("edition.pitch") : t("edition.left", { n: 4 - count })}</p>
-        {#if count > 0}
-          <div class="acts"><Button variant="outline" size="sm" icon={Share2} onclick={share}>{t("edition.share")}</Button></div>
-        {/if}
       {/if}
     </div>
   </section>
-  {/if}
 
   <div class="games">
     {#each games as game (game.id)}
@@ -120,11 +84,16 @@
     align-items: center;
   }
   .paper {
+    display: block;
+    width: 100%;
     aspect-ratio: 0.72;
     border: var(--frame) solid var(--ink);
     border-radius: var(--r-frame);
     overflow: hidden;
     container-type: inline-size;
+  }
+  button.paper {
+    cursor: zoom-in;
   }
   .ghost {
     display: block;
@@ -158,9 +127,6 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
     gap: 10px;
   }
-  .alone .games {
-    grid-template-columns: minmax(0, 1fr);
-  }
   /* Téléphone très étroit, ou langue aux mots longs : une case par ligne plutôt que des mots coupés. */
   @media (max-width: 339px) {
     .games {
@@ -185,9 +151,6 @@
       grid-template-columns: minmax(260px, 27%) minmax(0, 1fr);
       gap: 20px;
       align-items: stretch;
-    }
-    .alone {
-      grid-template-columns: minmax(0, 1fr);
     }
     .sheet {
       grid-template-columns: minmax(0, 1fr);

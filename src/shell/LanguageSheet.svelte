@@ -2,7 +2,6 @@
   import Check from "@lucide/svelte/icons/check";
   import Sheet from "../ui/Sheet.svelte";
   import { LANGS, lang, setLang, t } from "../lib/i18n.svelte";
-  import { loadTitles } from "../lib/data.svelte";
 
   let { open = $bindable(false) }: { open: boolean } = $props();
   let pending = $state<string | null>(null);
@@ -15,7 +14,6 @@
     pending = code;
     try {
       await setLang(code);
-      loadTitles();
     } finally {
       pending = null;
       open = false;

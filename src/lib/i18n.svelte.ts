@@ -97,7 +97,6 @@ export const lang = (): LangCode => i18n.lang.code;
 export const langName = (): string => i18n.lang.name;
 export const locale = (): string => i18n.lang.locale;
 export const formatNumber = (n: number): string => (i18n.lang, numbers.format(n));
-export const has = (key: string): boolean => key in i18n.messages || key in FR;
 
 function pickPlural(message: Message, n: unknown): string {
   if (typeof message !== "object" || message === null) return message;
@@ -148,27 +147,12 @@ export function parts(key: string, vars: Vars = {}): Part[] {
   return out;
 }
 
-// Titre entre guillemets, à la façon de chaque langue.
-// Certains titres d'Inducks portent déjà leurs guillemets : on les retire pour ne pas les doubler.
-export function quote(text: string): string {
-  const bare = String(text).trim().replace(/^["“”„«»]\s*(.*?)\s*["“”«»]$/, "$1");
-  return t("quote", { text: bare });
-}
-
 export function countryName(code: string | null | undefined, style: "long" | "short" = "long"): string {
   if (!code) return "";
   try {
     return new Intl.DisplayNames([locale()], { type: "region", style }).of(code.toUpperCase()) || "";
   } catch {
     return code.toUpperCase();
-  }
-}
-
-export function listFormat(items: string[]): string {
-  try {
-    return new Intl.ListFormat(locale(), { type: "conjunction" }).format(items);
-  } catch {
-    return items.join(", ");
   }
 }
 

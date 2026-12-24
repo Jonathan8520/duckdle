@@ -1,13 +1,16 @@
 <script lang="ts">
-  // L'encre qu'un jeu vient de gagner, qui se dépose sur la planche du jour ; puis, les quatre
-  // passées, l'histoire à découvrir.
-  import BookOpen from "@lucide/svelte/icons/book-open";
+  // L'encre qu'un jeu vient de gagner se dépose sur la planche du jour ; à la quatrième, la planche
+  // se montre en grand, avec son titre et son dessinateur.
+  import Newspaper from "@lucide/svelte/icons/newspaper";
+  import Button from "./Button.svelte";
   import Poster from "./Poster.svelte";
-  import { inkCount, inksOf, loadEdition, peopleOf, type Ink } from "../lib/edition";
+  import { inkCount, inksOf, loadEdition, type Ink } from "../lib/edition";
   import type { Edition } from "../lib/minis";
-  import { allPeople, loadTitles, storyTitle, storyUrl, toItem, type People } from "../lib/data.svelte";
+  import { captions, pageSlide, titleText } from "../lib/slides";
   import { progress } from "../lib/progress.svelte";
-  import { t } from "../lib/i18n.svelte";
+  import { openGallery } from "../lib/ui.svelte";
+  import { ibbStory } from "../lib/links";
+  import { t, lang } from "../lib/i18n.svelte";
 
   interface Props {
     day: string;
@@ -18,12 +21,9 @@
   let { day, ink, fresh }: Props = $props();
 
   let edition = $state.raw<Edition | null>(null);
-  let people = $state.raw<People>({});
   $effect(() => {
     let alive = true;
-    loadTitles();
     loadEdition(day).then((e) => alive && (edition = e)).catch(() => {});
-    allPeople().then((p) => alive && (people = p)).catch(() => {});
     return () => {
       alive = false;
     };
@@ -33,17 +33,20 @@
     return inksOf(day);
   });
   const count = $derived(inkCount(inks));
-  const poster = $derived(edition ? toItem(edition.poster) : null);
+  const complete = $derived(count === 4);
+  const page = $derived(edition && captions((story) => edition!.titles[lang()]?.[story] ?? "", (code) => edition!.names[code] ?? code)(edition.poster));
 </script>
 
-{#if poster}
-  <section class="print" aria-labelledby="print-title">
-    <div class="paper"><Poster image={poster.image} {inks} fresh={fresh && inks[ink] ? ink : null} alt={count === 4 ? storyTitle(poster) : ""} /></div>
+{#if page}
+  <section class="print" class:complete aria-labelledby="print-title">
+    <button class="paper" type="button" disabled={!complete} onclick={() => page && openGallery([pageSlide(page)])} aria-label={complete ? titleText(page) : t("edition.poster")}>
+      <Poster image={page.image} {inks} fresh={fresh && inks[ink] ? ink : null} />
+    </button>
     <div class="what">
-      <h2 id="print-title" class="display">{count === 4 ? t("edition.complete") : t(`ink.${ink}`)}</h2>
-      {#if count === 4}
-        <p><span class="serif">{storyTitle(poster)}</span><br />{peopleOf(people, edition)[poster.artist]?.name ?? poster.artist}, {poster.year}</p>
-        <a class="more" href={storyUrl(poster.story)} target="_blank" rel="noopener"><BookOpen size={18} strokeWidth={2.4} aria-hidden="true" /> {t("ibb.story")}</a>
+      <h2 id="print-title" class="display">{complete ? t("edition.complete") : t(`ink.${ink}`)}</h2>
+      {#if complete}
+        <p><span class="serif">{titleText(page)}</span><br />{page.name}, {page.year}</p>
+        <Button variant="outline" size="sm" icon={Newspaper} href={ibbStory(page.story)} target="_blank" rel="noopener">{t("ibb.story")}</Button>
       {:else}
         <p>{t("edition.left", { n: 4 - count })}</p>
       {/if}
@@ -58,13 +61,31 @@
     align-items: center;
     gap: 18px;
   }
+  .complete {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
   .paper {
+    display: block;
+    width: 100%;
     aspect-ratio: 0.72;
     border: var(--frame) solid var(--ink);
     border-radius: var(--r-frame);
     background: var(--paper-2);
     overflow: hidden;
     container-type: inline-size;
+  }
+  .complete .paper {
+    max-width: 440px;
+    margin: 0 auto;
+    cursor: zoom-in;
+  }
+  .complete .what {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 10px;
+    text-align: center;
   }
   h2 {
     font-size: 30px;
@@ -75,16 +96,11 @@
     font-size: 16px;
     line-height: 1.35;
   }
+  .complete p {
+    margin-top: 0;
+  }
   .serif {
     color: var(--ink);
-    font-size: 19px;
-  }
-  .more {
-    display: inline-flex;
-    align-items: center;
-    gap: 8px;
-    min-height: 44px;
-    margin-top: 6px;
-    font-weight: 800;
+    font-size: 21px;
   }
 </style>

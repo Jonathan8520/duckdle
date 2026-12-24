@@ -7,10 +7,9 @@ import { mount } from "svelte";
 import App from "./App.svelte";
 import { initI18n } from "./lib/i18n.svelte";
 import { startRouter } from "./lib/router.svelte";
-import { loadTitles } from "./lib/data.svelte";
 import { syncThemeColor, toast } from "./lib/ui.svelte";
 import { t } from "./lib/i18n.svelte";
-import { warmUp } from "./lib/online.svelte";
+import { resumeSession } from "./lib/online.svelte";
 
 // Hors ligne : l'appli s'ouvre depuis le cache. Pas en développement ni pendant les tests,
 // sauf celui qui le vérifie (?sw). Inscrit avant tout chargement : attendre la langue
@@ -33,12 +32,11 @@ addEventListener("vite:preloadError", (event) => {
 });
 
 await initI18n();
-loadTitles();
 startRouter();
 mount(App, { target: document.getElementById("app")! });
 syncThemeColor();
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change", syncThemeColor);
-warmUp();
+resumeSession();
 addEventListener("duckdle:signed-in", () => toast(t("account.welcome"), { tone: "good" }));
 // Réseau coupé au milieu d'un chargement : on le dit, sans plus.
 addEventListener("unhandledrejection", (event) => {

@@ -1,76 +1,39 @@
 <script lang="ts">
-  // Comment jouer : l'édition du jour et ses quatre jeux, le grand défi, les modes, d'où viennent les cases, les crédits.
+  // Comment jouer : une phrase par jeu, la planche, la série, d'où viennent les images, la vie
+  // privée, les crédits, et où écrire.
   import Rich from "../ui/Rich.svelte";
   import BackLink from "../ui/BackLink.svelte";
-  import { loadMeta, type Meta } from "../lib/data.svelte";
-  import { href } from "../lib/router.svelte";
+  import { loadMeta } from "../lib/data.svelte";
   import { GAMES } from "../lib/edition";
-  import { groupModes, homeKiosk, modeName, modeBlurb } from "../lib/modes";
-  import { t, formatDate, capitalize } from "../lib/i18n.svelte";
+  import { GITHUB } from "../lib/links";
+  import { t, formatDate } from "../lib/i18n.svelte";
 
-  let meta = $state.raw<Meta | null>(null);
+  let updated = $state("");
   $effect(() => {
-    let alive = true;
     loadMeta()
-      .then((m) => alive && (meta = m))
+      .then((m) => (updated = m.generated))
       .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  });
-
-  const items = $derived.by(() => {
-    const g = meta ? groupModes(meta) : null;
-    const kiosk = homeKiosk(meta);
-    const named = g ? [...g.selection, ...g.universe, ...g.era].map((m) => ({ label: modeName(m), text: meta ? modeBlurb(m, meta) : "" })) : [];
-    const other = g ? [...(kiosk ? [kiosk] : []), ...g.production].map((m) => ({ label: modeName(m), text: meta ? modeBlurb(m, meta) : "" })) : [];
-    return [
-      ...named,
-      { label: t("home.group.countries"), text: t("about.modes_country") },
-      ...other,
-      { label: t("mode.practice"), text: t("about.practice") },
-      { label: t("mode.review"), text: t("about.review") },
-      { label: t("atelier.title"), text: t("about.atelier") },
-      { label: t("about.medals_label"), text: t("about.medals") },
-    ];
   });
 </script>
 
 <article class="page">
   <header class="head">
-    <BackLink fallback={href("profile")} />
+    <BackLink fallback="#/moi" />
     <h1 class="title">{t("about.title")}</h1>
     <p class="lede">{t("home.lede")}</p>
+    <p class="contact"><Rich key="about.contact">{#snippet link()}<a href="{GITHUB}/issues" target="_blank" rel="noopener">{t("about.contact_link")}</a>{/snippet}</Rich></p>
   </header>
 
   <section class="block">
     <h2 class="section-title">{t("about.edition")}</h2>
     <dl class="defs">
       {#each GAMES as game (game.id)}
-        <div><dt><i class="ink {game.ink}" aria-hidden="true"></i>{t(`mini.${game.id}.name`)}</dt><dd>{t(`mini.${game.id}.rule`)}{#if game.id === "daily"}{" "}{t("about.daily")}{/if}</dd></div>
+        <div><dt><i class="ink {game.ink}" aria-hidden="true"></i>{t(`mini.${game.id}.name`)}</dt><dd>{t(`mini.${game.id}.rule`)}</dd></div>
       {/each}
+      <div><dt>{t("edition.poster")}</dt><dd>{t("edition.pitch")}</dd></div>
+      <div><dt>{t("streak.title")}</dt><dd>{t("about.streak")}</dd></div>
       <div><dt>{t("endless.title")}</dt><dd>{t("endless.lede")}</dd></div>
       <div><dt>{t("past.title")}</dt><dd>{t("past.lede")}</dd></div>
-      <div><dt>{t("streak.title")}</dt><dd>{capitalize(t("about.streak"))}</dd></div>
-    </dl>
-  </section>
-
-  <section class="block">
-    <h2 class="section-title">{t("mini.daily.name")}</h2>
-    <ol class="steps">
-      <li><span class="n display">1</span><p>{t("about.rules_1")}</p></li>
-      <li><span class="n display">2</span><p>{t("about.rules_2")}</p></li>
-      <li><span class="n display">3</span><p>{t("about.points_1")} {t("about.points_2")}</p></li>
-    </ol>
-    <p class="muted keys">{t("about.points_3")}</p>
-  </section>
-
-  <section class="block">
-    <h2 class="section-title">{t("about.modes")}</h2>
-    <dl class="defs">
-      {#each items as item (item.label)}
-        <div><dt>{item.label}</dt><dd>{capitalize(item.text)}</dd></div>
-      {/each}
     </dl>
   </section>
 
@@ -78,7 +41,7 @@
     <section class="block">
       <h2 class="section-title">{t("about.source")}</h2>
       <p><Rich key="about.source_text">{#snippet inducks()}<a href="https://inducks.org" target="_blank" rel="noopener">Inducks</a>{/snippet}</Rich></p>
-      {#if meta}<p class="muted">{t("about.updated", { date: formatDate(meta.generated, { day: "numeric", month: "long", year: "numeric" }).replace(/ /g, "\u00a0") })}</p>{/if}
+      {#if updated}<p>{t("about.updated", { date: formatDate(updated, { day: "numeric", month: "long", year: "numeric" }).replace(/ /g, "\u00a0") })}</p>{/if}
     </section>
 
     <section class="block">
@@ -91,7 +54,6 @@
       <p><Rich key="about.credits_1">{#snippet licence()}<a href="https://inducks.org/inducks/COPYING" target="_blank" rel="noopener">{t("about.licence_link")}</a>{/snippet}</Rich></p>
       <p><Rich key="about.credits_2">{#snippet dm()}<a href="https://github.com/bperel/DucksManager" target="_blank" rel="noopener">DucksManager</a>{/snippet}</Rich></p>
       <p>{t("about.credits_3").replace("© ", "©\u00a0")}</p>
-      <p><a href="https://github.com/jonathan8520/duckdle" target="_blank" rel="noopener">{t("about.source_code", { author: "Jonathan8520" })}</a></p>
     </section>
   </div>
 </article>
@@ -139,6 +101,16 @@
     font-size: 18px;
     line-height: 1.4;
   }
+  .contact {
+    margin-top: 10px;
+    color: var(--ink-2);
+    font-size: 16px;
+    line-height: 1.45;
+  }
+  .contact a {
+    color: var(--ink);
+    font-weight: 700;
+  }
   .block {
     margin-top: 32px;
   }
@@ -158,40 +130,10 @@
     font-weight: 800;
     line-height: 1;
   }
-  /* Les rubriques de fin ont leur filet, comme les étapes et les modes au-dessus. */
+  /* Les rubriques de fin ont leur filet, comme la liste au-dessus. */
   .info .section-title {
     padding-bottom: 12px;
     border-bottom: var(--line) solid var(--ink);
-  }
-  .steps {
-    display: flex;
-    flex-direction: column;
-    gap: 12px;
-    margin-top: 14px;
-  }
-  .steps li {
-    display: flex;
-    gap: 14px;
-    align-items: flex-start;
-  }
-  .steps .n {
-    display: grid;
-    place-items: center;
-    flex: none;
-    width: 36px;
-    height: 36px;
-    border: var(--frame) solid var(--ink);
-    border-radius: var(--r-frame);
-    background: var(--yellow);
-    color: var(--on-yellow);
-    font-size: 22px;
-  }
-  .steps p {
-    margin-top: 4px;
-    color: var(--ink);
-  }
-  .muted {
-    color: var(--ink-3);
   }
   .defs {
     margin-top: 12px;
@@ -209,8 +151,8 @@
     color: var(--ink-2);
     line-height: 1.4;
   }
-  /* Grand écran : les étapes côte à côte, les modes en colonnes, les trois rubriques de fin
-     en regard. Les lignes restent courtes, c'est le nombre de colonnes qui grandit. */
+  /* Grand écran : la liste en colonnes, les trois rubriques de fin en regard. Les lignes restent
+     courtes, c'est le nombre de colonnes qui grandit. */
   @media (min-width: 760px) {
     .page {
       max-width: calc(var(--page-max) + 2 * var(--gutter));
@@ -220,32 +162,6 @@
     }
     .block {
       margin-top: 40px;
-    }
-    .steps {
-      display: grid;
-      grid-template-columns: repeat(3, minmax(0, 1fr));
-      gap: 0;
-      border-top: var(--line) solid var(--ink);
-    }
-    .steps li {
-      flex-direction: column;
-      gap: 12px;
-      padding: 16px 20px 18px;
-      border-right: var(--line) solid var(--rule);
-      border-bottom: var(--line) solid var(--rule);
-    }
-    .steps li:first-child {
-      padding-left: 0;
-    }
-    .steps li:last-child {
-      padding-right: 0;
-      border-right: 0;
-    }
-    .steps p {
-      margin-top: 0;
-    }
-    .keys {
-      max-width: 75ch;
     }
     .defs {
       display: grid;
@@ -278,19 +194,12 @@
     }
   }
   @media (min-width: 1100px) {
-    .defs,
     .info {
       grid-template-columns: repeat(3, minmax(0, 1fr));
     }
     .credits {
       display: block;
       grid-column: auto;
-    }
-  }
-  /* Le raccourci clavier ne concerne que les écrans avec souris et clavier. */
-  @media not ((hover: hover) and (pointer: fine)) {
-    .keys {
-      display: none;
     }
   }
 </style>
