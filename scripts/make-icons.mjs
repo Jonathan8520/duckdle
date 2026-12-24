@@ -1,10 +1,12 @@
 // Icônes de l'appli et image de partage, dessinées à partir du logo (src/ui/Logo.svelte).
 // Usage : npm run icons  (Chromium de Playwright requis)
-import { writeFileSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
+import { mkdirSync, writeFileSync, readFileSync, mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { chromium } from "playwright";
+import { compile } from "svelte/compiler";
+import { render } from "svelte/server";
 
 const root = fileURLToPath(new URL("..", import.meta.url));
 const out = `${root}public/icons/`;
@@ -37,26 +39,19 @@ const fonts = `
 @font-face { font-family: Zero; src: url("file://${root}src/styles/fonts/duckdle-zero.woff2"); font-weight: 200 800; unicode-range: U+0030; }
 `;
 
-// Image de partage : le nom, et les quatre jeux aux quatre encres, avec leurs dessins
-// (src/home/GameArt.svelte).
-const art = readFileSync(`${root}src/home/GameArt.svelte`, "utf8");
-const block = (from, to) =>
-  art
-    .slice(art.indexOf(from) + from.length, art.indexOf(to))
-    .replace(/\{#each \[8, 46, 122\] as x \(x\)\}([\s\S]*?)\{\/each\}/, (_, body) => [8, 46, 122].map((x) => body.replaceAll("{x + 15}", x + 15).replaceAll("{x}", `"${x}"`).replaceAll(/M"(\d+)"/g, "M$1")).join(""))
-    .replace(/\{#each \[\[14, 34\][\s\S]*?\(x\)\}([\s\S]*?)\{\/each\}/, (_, body) =>
-      [[14, 34], [54, 26], [110, 14]].map(([x, y]) => body.replaceAll("{x + 13}", x + 13).replaceAll("{y + 14}", y + 14).replaceAll("{x} {y}", `x="${x}" y="${y}"`).replaceAll("{x}", x)).join(""))
-    .replace(/\{#each \[14, 40, 66\][\s\S]*?\(y\)\}([\s\S]*?)\{\/each\}/, (_, body) =>
-      [14, 40, 66].map((y, i) => body.replace("{y}", `y="${y}"`).replace(/fill=\{[^}]*\}/, `fill="${i === 1 ? YELLOW : "none"}"`)).join(""))
-    // Raccourci de Svelte ({x} pour x={x}) sur les cases de L'intrus.
-    .replace(/<rect "(\d+)" y="24"/g, '<rect x="$1" y="24"')
-    .replace(/cx=(\d+)/g, 'cx="$1"');
-const picture = (body) => `<svg viewBox="0 0 160 96" fill="none" stroke="${INK}" stroke-width="3" stroke-linejoin="round" stroke-linecap="round">${body}</svg>`;
+// Image de partage : le nom, et les quatre jeux aux quatre encres. Leurs dessins viennent du composant
+// du site (src/home/GameArt.svelte), rendu tel quel : ils ne peuvent pas se décaler.
+const compiled = `${root}.cache/GameArt.mjs`;
+mkdirSync(`${root}.cache`, { recursive: true });
+writeFileSync(compiled, compile(readFileSync(`${root}src/home/GameArt.svelte`, "utf8"), { generate: "server", css: "injected" }).js.code);
+const { default: GameArt } = await import(`file://${compiled}`);
+rmSync(compiled);
+const picture = (id) => render(GameArt, { props: { id } }).body;
 const GAMES = [
-  ["L'intrus", INK, block('{#if id === "odd"}', '{:else if id === "line"}')],
-  ["Avant, après", "#55c3e4", block('{:else if id === "line"}', '{:else if id === "title"}')],
-  ["Le bon titre", "#f48cb8", block('{:else if id === "title"}', "{:else}")],
-  ["Qui a dessiné ?", YELLOW, block("{:else}", "{/if}\n</svg>")],
+  ["L'intrus", INK, picture("odd")],
+  ["Avant, après", "#55c3e4", picture("line")],
+  ["Le bon titre", "#f48cb8", picture("title")],
+  ["Qui a dessiné\u00a0?", YELLOW, picture("artist")],
 ];
 const og = `<!doctype html><html><head><meta charset="utf-8"><style>${fonts}
 * { box-sizing: border-box; margin: 0; }
@@ -67,11 +62,11 @@ body { width: 1200px; height: 630px; background: ${PAPER}; color: ${INK}; font-f
 .brand svg { width: 88px; height: 88px; }
 .word { font-family: Display; font-weight: 800; font-size: 108px; line-height: 0.9; }
 .rule { height: 6px; background: ${INK}; margin: 28px 0 26px; }
-.ask { font-family: Display; font-weight: 800; font-size: 60px; line-height: 1; }
-.sub { margin-top: 16px; font-size: 27px; font-weight: 700; color: #4b453b; line-height: 1.35; }
+.ask { font-family: Display; font-weight: 800; font-size: 60px; line-height: 1; text-wrap: balance; }
+.sub { margin-top: 16px; font-size: 27px; font-weight: 700; color: #4b453b; line-height: 1.35; text-wrap: balance; }
 .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
-.game { display: flex; flex-direction: column; justify-content: space-between; padding: 20px 22px; border: 4px solid ${INK}; border-radius: 6px; font-family: Display; font-weight: 800; font-size: 46px; line-height: 0.95; }
-.game svg { width: 82%; align-self: flex-end; }
+.game { display: flex; flex-direction: column; justify-content: space-between; padding: 20px 22px; border: 4px solid ${INK}; border-radius: 6px; font-family: Display; font-weight: 800; font-size: 42px; line-height: 0.95; }
+.game svg { width: 84%; height: auto; align-self: flex-end; }
 </style></head><body><div class="sheet">
 <div class="left">
   <div class="brand">${tile({ size: 96, inset: 0.7 })}<span class="word">Duckdle</span></div>
@@ -79,7 +74,7 @@ body { width: 1200px; height: 630px; background: ${PAPER}; color: ${INK}; font-f
   <p class="ask">Quatre petits jeux de BD Disney par jour</p>
   <p class="sub">Chaque jeu imprime une encre.<br>Les quatre, et la planche est en couleurs.</p>
 </div>
-<div class="grid">${GAMES.map(([name, color, body]) => `<div class="game" style="background:${color}${color === INK ? `;color:${SURFACE}` : ""}">${name}${picture(body)}</div>`).join("")}</div>
+<div class="grid">${GAMES.map(([name, color, body]) => `<div class="game" style="background:${color}${color === INK ? `;color:${SURFACE}` : ""}">${name}${body}</div>`).join("")}</div>
 </div></body></html>`;
 
 const browser = await chromium.launch();
