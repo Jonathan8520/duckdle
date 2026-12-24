@@ -104,7 +104,7 @@ test("la frise défile, la page ne s'élargit jamais", async ({ page }) => {
   await open(page, "#/frise");
   for (let i = 0; i < 6; i++) {
     await expect(page.locator(".slot").first()).toBeEnabled();
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)).toBeLessThanOrEqual(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(page.viewportSize()!.width);
     const card = (await page.locator(".card").boundingBox())!;
     expect(card.x).toBeGreaterThanOrEqual(0);
     expect(card.x + card.width).toBeLessThanOrEqual(page.viewportSize()!.width);

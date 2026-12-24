@@ -52,7 +52,9 @@ jobs:
 
       - name: Télécharger l'export Inducks
         run: |
-          curl --fail --silent --show-error --location --retry 3 --retry-delay 30 \
+          # inducks.org refuse parfois plusieurs connexions de suite : essais courts et nombreux.
+          curl --fail --silent --show-error --location --connect-timeout 25 \
+            --retry 12 --retry-delay 30 --retry-all-errors \
             --user-agent "duckdle/1.0 (+https://github.com/${{ github.repository }})" \
             --output isv.tgz https://inducks.org/inducks/isv.tgz
           ls -lh isv.tgz
