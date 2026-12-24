@@ -8,8 +8,9 @@ const daily = JSON.parse(readFileSync(new URL("../../public/data/daily.json", im
 };
 const days = Object.keys(daily.days).sort();
 
-// Un jour du calendrier publié, avec des éditions à quatre jeux avant lui.
-export const TODAY = days[days.length - 3];
+// Un jour du calendrier publié, avec des éditions à quatre jeux avant lui. Il avance avec le
+// calendrier : TEST_DAY=2027-01-10 pour vérifier que les tests ne tiennent pas à un jour précis.
+export const TODAY = process.env.TEST_DAY ?? days[days.length - 3];
 export const YESTERDAY = days[days.indexOf(TODAY) - 1];
 // Un jour d'avant les éditions : seulement le grand défi.
 export const OLD_DAY = "2026-12-20";

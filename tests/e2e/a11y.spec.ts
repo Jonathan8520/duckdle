@@ -31,7 +31,7 @@ for (const theme of ["light", "dark"] as const) {
     await page.emulateMedia({ colorScheme: theme });
     await open(page, "#/jouer/debutant");
     await start(page);
-    await expect(page.locator(".tile").first()).toBeEnabled();
+    await expect(page.locator(".tile:not(:disabled)").first()).toBeVisible();
     const result = await new AxeBuilder({ page }).analyze();
     const serious = result.violations.filter((v) => v.impact === "serious" || v.impact === "critical");
     expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(" ")).slice(0, 3).join(", ")}`)).toEqual([]);

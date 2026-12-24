@@ -29,7 +29,7 @@ test("un défi du jour quitté se reprend, la case ouverte compte comme ratée",
   await answer(page, 0);
   await answer(page, 1);
   // Troisième case à l'écran, sans réponse : on quitte.
-  await expect(page.locator(".tile").first()).toBeEnabled();
+  await expect(page.locator(".tile:not(:disabled)").first()).toBeVisible();
   await page.getByRole("button", { name: "Quitter la partie" }).click();
   const dialog = page.getByRole("dialog", { name: "Quitter la partie ?" });
   await expect(dialog).toContainText("comptera comme ratée");
@@ -46,7 +46,7 @@ test("un défi du jour quitté se reprend, la case ouverte compte comme ratée",
   await expect(page.locator(".steps li").nth(3)).toHaveClass(/now/);
 
   // Recharger en pleine case la compte aussi : on reprend à la suivante.
-  await expect(page.locator(".tile").first()).toBeEnabled();
+  await expect(page.locator(".tile:not(:disabled)").first()).toBeVisible();
   await page.reload();
   await expect(page.getByText("On reprend ?")).toBeVisible();
   await page.locator(".go button").click();
@@ -85,7 +85,7 @@ test("une case dont l'image ne vient pas se réessaie ou se passe", async ({ pag
   await expect(page.locator(".steps li").nth(2)).toHaveClass(/now/);
   healthy = true;
   await page.getByRole("button", { name: "Réessayer" }).click();
-  await expect(page.locator(".tile").first()).toBeEnabled();
+  await expect(page.locator(".tile:not(:disabled)").first()).toBeVisible();
   for (let i = 2; i < 8; i++) await answer(page, i);
   await expect(page).toHaveURL(/#\/fin$/);
   await expect(page.locator("ol.marks li.skip")).toHaveCount(1);

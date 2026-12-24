@@ -30,7 +30,7 @@ test("le clavier joue : chiffres pour répondre, Entrée pour continuer", async 
   test.skip(isMobile, "clavier physique");
   await open(page, "#/jouer/debutant");
   await start(page);
-  await expect(page.locator(".tile").first()).toBeEnabled();
+  await expect(page.locator(".tile:not(:disabled)").first()).toBeVisible();
   await page.keyboard.press("Digit3");
   await expect(page.locator(".next button")).toBeFocused();
   await page.keyboard.press("Enter");
